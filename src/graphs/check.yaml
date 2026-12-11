@@ -1,0 +1,44 @@
+# Checks one answer for one axis: reads it, checks it against the answer type, and finds each
+# quote inside the value spans of the text. Any violation fails the row, and then no tags remain.
+# Inputs, injected by the caller: answerText (the model's answer), answerType and quotes (from
+# prompt.yaml's result), text (the text that was sent) and spans (where its values are).
+version: 0.5
+nodes:
+  # The version of these rules and of the quote normalization: raise it when either changes.
+  # scripts/embed-graphs.ts copies it into graphs.checkVersion; nothing else writes the number.
+  checkVersion:
+    value: 1
+  answerText: {}
+  answerType: {}
+  quotes: {}
+  text: {}
+  spans: {}
+
+  answer:
+    agent: answerCheckAgent
+    inputs:
+      text: :answerText
+      schema: :answerType.schema
+
+  quoted:
+    agent: substringAgent
+    inputs:
+      text: :text
+      spans: :spans
+      data: :answer.data
+      quotes: :quotes
+
+  verdict:
+    agent: countAgent
+    inputs:
+      lists:
+        - :answer.violations
+        - :quoted.violations
+
+  result:
+    agent: copyAgent
+    isResult: true
+    inputs:
+      ok: :verdict.ok
+      tags: :quoted.tags
+      violations: :verdict.violations

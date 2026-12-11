@@ -8,13 +8,17 @@ here. The README holds only the title until the tool works; do not fill it in be
 
 A tagger: given a definition file (axes, each with choices and their descriptions), an LLM picks
 the choices that apply to each text and quotes the words in the text behind each pick. It is a
-TypeScript package built on GraphAI, with a CLI. It is under construction: the foundation is in
-place, and the definitions, graphs and CLI commands arrive in the next pull requests.
+TypeScript package built on GraphAI, with a CLI. It is under construction: the definition checks
+and the graphs are in place; running them over a file and the CLI commands arrive in the next pull
+requests.
 
 ## Run after a change
 
 - `npm run verify`: format check, lint, type check, Vitest (`test/`), then a build and `node --test`
   (`test-node/`) on the built package.
+- `npm run embed` after editing `src/graphs/*.yaml`: the main entry carries the graphs as strings
+  (`src/graphs/generated.ts`), and verify fails while the two differ. Raise `checkVersion` in
+  `check.yaml` when the answer checks or the quote matching change.
 - Development needs Node 24 (`.nvmrc`): the scripts in `scripts/` are TypeScript run directly by
   Node. The published package supports Node 22.13 and later (`engines`).
 - Package manager: npm with package-lock.json. Add packages with `npm install`; don't hand-edit
@@ -28,7 +32,7 @@ place, and the definitions, graphs and CLI commands arrive in the next pull requ
 - **Never skip the hooks** with `--no-verify`.
 - **The main entry reads no files.** `src/` (except `src/cli/`) takes graphs and definitions as
   strings and imports no Node modules, so it also runs in Deno (eslint.config.js enforces this).
-- **Strings an LLM receives live in YAML**, not in TypeScript (from the next pull requests on).
+- **Strings an LLM receives live in YAML** (`src/graphs/prompt.yaml`), not in TypeScript.
 - **No type assertions** (`as`): narrow with a type guard or a schema instead.
 - **Documents are written in Japanese first.** README.ja.md, SECURITY.ja.md, CONTRIBUTING.ja.md and
   docs/development.ja.md are the source; the files without `.ja` are their translations. Change

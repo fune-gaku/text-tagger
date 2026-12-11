@@ -26,6 +26,8 @@ npm run verify
 
 書式・lint・型・Vitest（`test/`）を確かめ、ビルドしてから、できたパッケージを `node --test`（`test-node/`）で確かめます。CI（`.github/workflows/ci.yml`）も同じものを回します。
 
+`src/graphs/` の `prompt.yaml` か `check.yaml` を直したら、`npm run embed` で `src/graphs/generated.ts` を書き直します。本体はファイルを読まないので、グラフを文字列として持っています。書き直し忘れは `npm run verify` の試験が見つけます。答えの確かめ方か引用の照合を変えたら、`checkVersion`（`check.yaml` にある版の値）を上げます。
+
 ## レビュー
 
 計画も PR も、実装したツールとは別のツールがレビューします（Claude Code が実装したら Codex、Codex が実装したら Claude Code）。`scripts/agent-review.ts` が、レビューする側を資料のフォルダだけを読める状態（読み取りのみ・ネットワークなし・秘密のパスは拒否）で起動し、レビューの前後で資料・起動スクリプト・作業ツリーの SHA が変わっていないことを確かめます。
