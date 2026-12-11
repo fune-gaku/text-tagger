@@ -194,6 +194,20 @@ describe("the lock", () => {
     expect(ran.stderr).toContain("may not support hard links");
   });
 
+  it("ends with 1, not 0, when its lock cannot be removed", async () => {
+    stubModel();
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "unlink" && at === lockPath) throw failWith("EACCES");
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(ran.code).toBe(1);
+    expect(ran.stderr).toContain(`cannot remove the lock ${lockPath} (EACCES)`);
+    expect(existsSync(path("out.csv"))).toBe(true);
+    expect(existsSync(lockPath)).toBe(true);
+  });
+
   it("removes its own lock when it stops on an error, and not one that is someone else's", async () => {
     const fail = hookedFs({
       before: (call, at) => {
@@ -307,6 +321,49 @@ describe("signals", () => {
     held.open();
     await settle();
     expect(existsSync(lockPath)).toBe(true);
+  });
+
+  it("keeps the lock when the second signal comes while the lock is read for its removal", async () => {
+    stubModel();
+    const signals = signalSource();
+    let sent = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (!sent && call === "readFile" && at === lockPath) {
+          sent = true;
+          signals.send("SIGINT");
+          signals.send("SIGTERM");
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs, signals });
+    expect(sent).toBe(true);
+    expect(ran.code).toBe(143);
+    expect(ran.stderr).toContain(`stopped at once: the lock ${lockPath} is left`);
+    await settle();
+    expect(existsSync(lockPath)).toBe(true);
+  });
+
+  it("does not say the lock is left when the second signal comes after its removal started", async () => {
+    stubModel();
+    const signals = signalSource();
+    let sent = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (!sent && call === "unlink" && at === lockPath) {
+          sent = true;
+          signals.send("SIGINT");
+          signals.send("SIGTERM");
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs, signals });
+    expect(sent).toBe(true);
+    expect(ran.code).toBe(143);
+    expect(ran.stderr).toContain("stopped at once\n");
+    expect(ran.stderr).not.toContain("is left");
+    await settle();
+    expect(existsSync(lockPath)).toBe(false);
   });
 
   it.each([

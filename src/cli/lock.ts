@@ -51,15 +51,26 @@ export async function readLock(fs: FileSystem, path: string): Promise<LockInfo |
   return { pid, host, startedAt, token };
 }
 
-/** Removes the lock if it is still this run's (its token); someone else's is left. */
-export async function releaseLock(fs: FileSystem, path: string, token: string): Promise<void> {
+/**
+ * Removes the lock if it is still this run's (its token); someone else's is left. proceed is asked
+ * last, just before the removal starts: when it says no, this run's lock stays. Returns whether
+ * this run's lock is gone.
+ */
+export async function releaseLock(
+  fs: FileSystem,
+  path: string,
+  token: string,
+  proceed: () => boolean = () => true,
+): Promise<boolean> {
   const found = await readLock(fs, path);
-  if (typeof found === "string" || found.token !== token) return;
+  if (typeof found === "string" || found.token !== token) return true;
+  if (!proceed()) return false;
   try {
     await fs.unlink(path);
   } catch (error) {
     if (!isCode(error, "ENOENT")) throw error;
   }
+  return true;
 }
 
 /**

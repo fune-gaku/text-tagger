@@ -17,13 +17,12 @@ export class CsvError extends Error {
   }
 }
 
-const LF = 0x0a;
 const OTHER: Record<Encoding, Encoding> = { "utf-8": "shift_jis", shift_jis: "utf-8" };
 
 /**
  * The file's text. A UTF-8 byte order mark is dropped (and refused with shift_jis, which it
- * contradicts). Bytes that cannot be read stop with the line and the byte near them. Neither
- * encoding has a line feed inside a character, so the lines are found first and read one by one.
+ * contradicts). Bytes that cannot be read stop with the row they are in, counted as parseCsv counts
+ * rows, and the byte near them.
  */
 export function decodeCsv(bytes: Uint8Array, encoding: Encoding): string {
   let start = 0;
@@ -33,39 +32,59 @@ export function decodeCsv(bytes: Uint8Array, encoding: Encoding): string {
     }
     start = 3;
   }
-  const decoder = new TextDecoder(encoding, { fatal: true, ignoreBOM: true });
-  const lines: string[] = [];
-  let line = 1;
-  while (start <= bytes.length) {
-    const found = bytes.indexOf(LF, start);
-    const stop = found === -1 ? bytes.length : found;
-    const chunk = bytes.subarray(start, stop);
-    try {
-      lines.push(decoder.decode(chunk));
-    } catch {
-      const near = start + firstUnreadable(chunk, encoding) + 1;
-      throw new CsvError([
-        `line ${String(line)} (counting every line break) cannot be read as ${encoding}, near byte ${String(near)}: check the file, or try --encoding ${OTHER[encoding]}`,
-      ]);
-    }
-    if (found === -1) break;
-    start = found + 1;
-    line += 1;
+  const body = bytes.subarray(start);
+  try {
+    return new TextDecoder(encoding, { fatal: true, ignoreBOM: true }).decode(body);
+  } catch {
+    const at = firstUnreadable(body, encoding);
+    // The text before the byte reads (a character cut off at its end only adds a replacement).
+    const before = new TextDecoder(encoding, { ignoreBOM: true }).decode(body.subarray(0, at));
+    throw new CsvError([
+      `row ${String(rowAtEnd(before))} cannot be read as ${encoding}, near byte ${String(start + at + 1)}: check the file, or try --encoding ${OTHER[encoding]}`,
+    ]);
   }
-  return lines.join("\n");
 }
 
-/** Where reading the line fails, fed one byte at a time: the byte at which the decoder gives up. */
-function firstUnreadable(chunk: Uint8Array, encoding: Encoding): number {
+/** Where reading fails, fed one byte at a time: the byte at which the decoder gives up. */
+function firstUnreadable(body: Uint8Array, encoding: Encoding): number {
   const decoder = new TextDecoder(encoding, { fatal: true, ignoreBOM: true });
-  for (let index = 0; index < chunk.length; index += 1) {
+  for (let index = 0; index < body.length; index += 1) {
     try {
-      decoder.decode(chunk.subarray(index, index + 1), { stream: true });
+      decoder.decode(body.subarray(index, index + 1), { stream: true });
     } catch {
       return index;
     }
   }
-  return chunk.length;
+  // Only the end failed: a character cut off at the last byte.
+  return Math.max(0, body.length - 1);
+}
+
+/** The row the end of text is in, counted as parseCsv counts rows: line breaks in a quoted cell do not count. */
+function rowAtEnd(text: string): number {
+  let row = 1;
+  let quoted = false;
+  let cellStart = true;
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at];
+    if (quoted) {
+      if (char === '"') {
+        if (text[at + 1] === '"') at += 1;
+        else quoted = false;
+      }
+    } else if (char === '"' && cellStart) {
+      quoted = true;
+      cellStart = false;
+    } else if (char === ",") {
+      cellStart = true;
+    } else if (char === "\r" || char === "\n") {
+      if (char === "\r" && text[at + 1] === "\n") at += 1;
+      row += 1;
+      cellStart = true;
+    } else {
+      cellStart = false;
+    }
+  }
+  return row;
 }
 
 /** A record of the file: its cells, and its row number as a spreadsheet counts it. */

@@ -555,6 +555,12 @@ class TagRun {
   #store: FileStore | undefined;
   #signal: Signal | undefined;
   #abandoned = false;
+  /** This run took the lock. */
+  #locked = false;
+  /** The removal of this run's lock has started: a second signal can no longer keep it. */
+  #releasing = false;
+  /** This run's lock is still there after the run (kept on purpose, or it could not be removed). */
+  #lockLeft = false;
   #started = false;
   #finishing: Promise<void> | undefined;
   #stop: (code: number) => void = () => undefined;
@@ -596,7 +602,11 @@ class TagRun {
     const code = signal === "SIGINT" ? 130 : 143;
     if (this.#signal !== undefined) {
       this.#abandoned = true;
-      this.#say(`stopped at once: the lock ${this.#options.paths.lock} is left; run again with --unlock`);
+      this.#say(
+        this.#locked && !this.#releasing
+          ? `stopped at once: the lock ${this.#options.paths.lock} is left; run again with --unlock`
+          : "stopped at once",
+      );
       this.#stop(code);
       return;
     }
@@ -623,24 +633,37 @@ class TagRun {
       await this.#disk.queue.close();
       await this.#store?.close().catch(() => undefined);
       for (const temp of [...this.#disk.temps]) await removeTemp(this.#disk, temp).catch(() => undefined);
-      if (this.#abandoned) return;
-      await releaseLock(fs, paths.guard, this.#guardToken).catch(() => undefined);
+      if (this.#abandoned) {
+        this.#lockLeft = this.#locked;
+        return;
+      }
+      await releaseLock(fs, paths.guard, this.#guardToken, () => !this.#abandoned).catch(() => false);
       if (this.#store?.rollbackFailed === true) {
         this.#say(`the lock ${paths.lock} is left, as the state file may need checking`);
+        this.#lockLeft = true;
         return;
       }
       try {
-        await releaseLock(fs, paths.lock, this.#token);
+        // A second signal before the removal starts keeps the lock, as it says.
+        const gone = await releaseLock(fs, paths.lock, this.#token, () => {
+          if (this.#abandoned) return false;
+          this.#releasing = true;
+          return true;
+        });
+        if (!gone) this.#lockLeft = true;
       } catch (error) {
         this.#say(`cannot remove the lock ${paths.lock} (${errorCode(error)})`);
+        this.#lockLeft = true;
       }
     })();
     return this.#finishing;
   }
 
+  /** Cleans up; a run that would end with 0 ends with 1 when its lock is left, as the next run stops on it. */
   async #ended(code: number): Promise<number> {
     await this.#finish();
-    return this.#signalled() ? this.#stopped : code;
+    if (this.#signalled()) return this.#stopped;
+    return code === 0 && this.#lockLeft ? 1 : code;
   }
 
   async #work(): Promise<number> {
@@ -663,7 +686,9 @@ class TagRun {
         return this.#ended(2);
       }
     }
-    if ((await onFile("make the lock", paths.lock, takeLock(disk, paths.lock, info(this.#token)))) === "held") {
+    const taken = await onFile("make the lock", paths.lock, takeLock(disk, paths.lock, info(this.#token)));
+    this.#locked = taken === "taken";
+    if (taken === "held") {
       const holder = await readLock(disk.fs, paths.lock).catch(() => "unreadable" as const);
       const who =
         typeof holder === "string"

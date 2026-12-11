@@ -39,13 +39,31 @@ describe("decodeCsv", () => {
     ]);
   });
 
-  it("names the line and the byte near what cannot be read, without the bytes, and the other encoding", () => {
+  it("names the row and the byte near what cannot be read, without the bytes, and the other encoding", () => {
     const bytes = Buffer.concat([encode("id,review\n1,ok\n2,secret "), Buffer.from([0xff]), encode(" text\n")]);
     expect(problems(() => decodeCsv(bytes, "utf-8"))).toEqual([
-      "line 3 (counting every line break) cannot be read as utf-8, near byte 25: check the file, or try --encoding shift_jis",
+      "row 3 cannot be read as utf-8, near byte 25: check the file, or try --encoding shift_jis",
     ]);
     const sjis = Buffer.concat([encode("id\n"), Buffer.from([0x81])]);
-    expect(problems(() => decodeCsv(sjis, "shift_jis"))[0]).toMatch(/^line 2 .* try --encoding utf-8$/);
+    expect(problems(() => decodeCsv(sjis, "shift_jis"))).toEqual([
+      "row 2 cannot be read as shift_jis, near byte 4: check the file, or try --encoding utf-8",
+    ]);
+  });
+
+  it.each([
+    ["a quoted cell with line breaks", 'id,review\n1,"a\nb\r\nc"\n2,', 3],
+    ["rows ended by CR only", "id,review\r1,a\r2,", 3],
+    ["rows ended by CRLF", "id,review\r\n1,a\r\n2,", 3],
+    ["a doubled quote in a quoted cell", 'id,review\n1,"say ""a\nb"""\n2,', 3],
+    ["the bad byte in a quoted cell after a line break", 'id,review\n1,"a\n', 2],
+  ])("counts rows as the parser does: %s", (_what, before, row) => {
+    const bytes = Buffer.concat([encode(before), Buffer.from([0xff])]);
+    expect(problems(() => decodeCsv(bytes, "utf-8"))[0]).toMatch(new RegExp(`^row ${String(row)} cannot be read`));
+  });
+
+  it("counts the byte position from the start of the file, its byte order mark included", () => {
+    const bytes = Buffer.concat([encode("\uFEFFid\n"), Buffer.from([0xff])]);
+    expect(problems(() => decodeCsv(bytes, "utf-8"))[0]).toContain("row 2 cannot be read as utf-8, near byte 7:");
   });
 });
 

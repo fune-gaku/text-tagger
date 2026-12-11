@@ -54,7 +54,8 @@ export const nodeFileSystem: FileSystem = {
   lstat: (path) => fsp.lstat(path),
   realpath: (path) => fsp.realpath(path),
   async syncDir(path) {
-    // Windows cannot open a folder to fsync it (and NTFS journals its names): nothing to do there.
+    // Windows cannot open a folder to fsync it. There a new name lasts through a power cut only as far
+    // as the file system keeps it: the tool does not promise more on Windows.
     if (process.platform === "win32") return;
     const handle = await fsp.open(path, "r");
     try {
