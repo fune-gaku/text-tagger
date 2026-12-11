@@ -120,6 +120,19 @@ describe("the entry", () => {
     expect(send.calls).toHaveLength(0);
   });
 
+  it.each([
+    ["anthropicAgent", "not accepted yet"],
+    ["agent:helper", "for next and submit"],
+  ])("says why %s is refused", async (agent, reason) => {
+    const store = { claim: vi.fn(), write: vi.fn() };
+    const error = await caught(
+      runUnchecked(DEFINITION, settingsWith({ agent }), { agents: { openAIAgent: mockSend() }, store }),
+    );
+    const issues = error instanceof TaggingError ? error.issues : [];
+    expect(issues.map((issue) => [issue.source, issue.path])).toEqual([["settings", "/agent"]]);
+    expect(issues[0]?.message).toContain(reason);
+  });
+
   it("checks values built in code, and fills in the settings' defaults", async () => {
     const send = mockSend();
     const store = { claim: vi.fn(async () => Promise.resolve([])), write: vi.fn() };
@@ -415,7 +428,7 @@ describe("a failing store", () => {
   };
 
   it.each([
-    ["more rows than the batch", [ROW, { ...ROW, id: "r2" }]],
+    ["more rows than the batch", [ROW, { ...ROW, id: "r2" }, { ...ROW, id: "r3" }]],
     ["the same id twice", [ROW, ROW]],
     ["a span past the text", [{ ...ROW, spans: [{ start: 8, end: 99 }] }]],
     ["a span that ends before it starts", [{ ...ROW, spans: [{ start: 9, end: 8 }] }]],
@@ -425,7 +438,7 @@ describe("a failing store", () => {
     const write = vi.fn();
     const store = { claim: async () => Promise.resolve(rows), write };
     const send = mockSend();
-    const summary = await runUnchecked(ONE_AXIS, settingsWith({ batch: 1 }), { agents: { openAIAgent: send }, store });
+    const summary = await runUnchecked(ONE_AXIS, settingsWith({ batch: 2 }), { agents: { openAIAgent: send }, store });
     expect(summary).toMatchObject({ hasWork: false, totals: { claimed: 0, claimErrors: 1 } });
     expect(send.calls).toHaveLength(0);
     expect(write).not.toHaveBeenCalled();

@@ -301,6 +301,7 @@ describe("storeClaimAgent", () => {
 
   it.each([
     ["an exception", () => Promise.reject(new Error("down"))],
+    ["the same id twice", () => Promise.resolve([ROW, { ...ROW, attempt: "2" }])],
     [
       "a store that throws before it returns",
       () => {
