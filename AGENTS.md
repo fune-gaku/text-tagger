@@ -1,0 +1,49 @@
+# AGENTS.md — text-tagger
+
+Working notes for AI coding agents in this repository (Codex, Claude Code and others; Claude Code
+reads this through the `@AGENTS.md` import in CLAUDE.md). How to build, test and review is in **docs/development.ja.md** (docs/development.md). Read it for anything not covered
+here. The README holds only the title until the tool works; do not fill it in before then.
+
+## What this is
+
+A tagger: given a definition file (axes, each with choices and their descriptions), an LLM picks
+the choices that apply to each text and quotes the words in the text behind each pick. It is a
+TypeScript package built on GraphAI, with a CLI. It is under construction: the foundation is in
+place, and the definitions, graphs and CLI commands arrive in the next pull requests.
+
+## Run after a change
+
+- `npm run verify`: format check, lint, type check, Vitest (`test/`), then a build and `node --test`
+  (`test-node/`) on the built package.
+- Development needs Node 24 (`.nvmrc`): the scripts in `scripts/` are TypeScript run directly by
+  Node. The published package supports Node 22.13 and later (`engines`).
+- Package manager: npm with package-lock.json. Add packages with `npm install`; don't hand-edit
+  versions.
+
+## Rules
+
+- **Only made-up data.** Examples, tests and the material sent to a reviewer use made-up texts
+  and definitions. No real data and **no proper names (customers, people and so on)** in files,
+  commits, issues or pull requests.
+- **Never skip the hooks** with `--no-verify`.
+- **The main entry reads no files.** `src/` (except `src/cli/`) takes graphs and definitions as
+  strings and imports no Node modules, so it also runs in Deno (eslint.config.js enforces this).
+- **Strings an LLM receives live in YAML**, not in TypeScript (from the next pull requests on).
+- **No type assertions** (`as`): narrow with a type guard or a schema instead.
+- **Documents are written in Japanese first.** README.ja.md, SECURITY.ja.md, CONTRIBUTING.ja.md and
+  docs/development.ja.md are the source; the files without `.ja` are their translations. Change
+  the Japanese one, then translate. In Japanese paragraphs, no line breaks inside a paragraph.
+- Code, identifiers, comments and CLI messages are in English.
+
+## How a change lands
+
+1. Write a plan; have it reviewed by a different tool than the one implementing it (Claude Code
+   implements → Codex reviews, and the reverse), with `npm run review` (docs/development.md,
+   "Review"); revise; get the user's approval. Do not implement before approval.
+2. Implement on a branch; run `npm run verify`.
+3. Open a pull request; run the cross-review on it until the reviewer's verdict is LGTM on the
+   final commit, and CI passes.
+4. The user approves the merge. Merge with a merge commit.
+
+Pushing, creating repositories, changing GitHub settings and publishing to npm are outward-facing:
+do them only when the user asks.

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+*.tgz
+.DS_Store
+# Secrets and local settings never go into git.
+.env*
+.dev.vars*
+secrets/

@@ -1,0 +1,42 @@
+<!-- Translated from development.ja.md, which is the source: change that first, then this. -->
+
+# Development
+
+**English** · [日本語](development.ja.md)
+
+## What you need
+
+- Node 24 (`.nvmrc`). Node runs the TypeScript in `scripts/` directly, so development needs 24 or later. The published package runs on Node 22.13 and later
+- gitleaks (`brew install gitleaks`), which looks for secrets before a commit
+- The CLI used for review (Codex CLI or Claude Code)
+
+## Getting started
+
+```sh
+npm install
+```
+
+`npm install` points `core.hooksPath` at `.githooks`. Then gitleaks runs before a commit. If `core.hooksPath` is already set elsewhere (globally, for example), it is left as it is, with a note. Formatting is checked by `npm run verify` and CI.
+
+## Run after a change
+
+```sh
+npm run verify
+```
+
+It checks formatting, lint, types and Vitest (`test/`), then builds and checks the built package with `node --test` (`test-node/`). CI (`.github/workflows/ci.yml`) runs the same.
+
+## Review
+
+Plans and pull requests are reviewed by a different tool than the one that implemented them (Codex when Claude Code implemented, Claude Code when Codex did). `scripts/agent-review.ts` starts the reviewer so that it can read only the material folder (read-only, no network, secret paths refused), and checks that the material, the launcher and the checkout's SHA did not change during the review.
+
+1. Make a material folder outside the repository with the plan or the diff, the files that matter, and `request.md`. `request.md` holds the request (what to look at, from which angle, and the verdict to end with), with exactly one line `Review SHA = <SHA of the commit under review>` in it. Put repository instruction files (such as `AGENTS.md`) under `source/`. Make `source/` from the SHA under review with `git archive`; never reuse a copy from an earlier round
+2. Put only made-up data and what may be made public in the material: it goes to the reviewer
+3. Prepare, then run:
+
+```sh
+node scripts/agent-review.ts prepare --repo . --materials <material> --baseline <baseline.json outside the material> --agent codex --mode pr --sha <SHA>
+node scripts/agent-review.ts run     --repo . --materials <material> --baseline <the same baseline.json> --agent codex --mode pr --sha <SHA> --attempt <output prefix outside the material>
+```
+
+The last line of the review is the verdict (`CODEX VERDICT: LGTM` and so on; for a plan, `CODEX PLAN VERDICT: APPROVE`). After fixing the findings, run it again on the new SHA.
