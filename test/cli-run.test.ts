@@ -194,6 +194,66 @@ describe("the lock", () => {
     expect(ran.stderr).toContain("may not support hard links");
   });
 
+  it("ends with 1 when the unlock's own lock cannot be removed", async () => {
+    stubModel();
+    const guardPath = path("out.unlock");
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "unlink" && at === guardPath) throw failWith("EACCES");
+      },
+    });
+    const ran = await runCli(tagArgs(path, "--unlock"), { fs });
+    expect(ran.code).toBe(1);
+    expect(ran.stderr).toContain(`cannot remove the lock ${guardPath} (EACCES)`);
+    expect(existsSync(guardPath)).toBe(true);
+    expect(existsSync(lockPath)).toBe(false);
+    expect(existsSync(path("out.csv"))).toBe(true);
+  });
+
+  it("leaves alone an unlock's lock it did not take", async () => {
+    stubModel();
+    writeFileSync(path("out.unlock"), "someone's");
+    const ran = await runCli(tagArgs(path));
+    expect(ran.code).toBe(0);
+    expect(readText(path("out.unlock"))).toBe("someone's");
+  });
+
+  it("leaves its lock when the lock cannot be read at the end, says so and ends with 1", async () => {
+    stubModel();
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "readFile" && at === lockPath) writeFileSync(lockPath, "not a lock");
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(ran.code).toBe(1);
+    expect(ran.stderr).toContain(`the lock ${lockPath} cannot be read, so it is left`);
+    expect(readText(lockPath)).toBe("not a lock");
+  });
+
+  it("stops before sending, changing nothing, when the state file ends sooner than its size while read", async () => {
+    stubModel();
+    expect((await runCli(tagArgs(path))).code).toBe(0);
+    const before = readText(statePath);
+    const requests = stubModel();
+    let reads = 0;
+    const fs = hookedFs({
+      readLimit: (at) => {
+        if (at !== statePath) return undefined;
+        reads += 1;
+        return reads === 1 ? 10 : 0;
+      },
+    });
+    const ran = await runCli(tagArgs(path, "--rejudge", "all"), { fs });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain(
+      `the state file ${statePath} ended at byte 10 of ${String(Buffer.byteLength(before))} while it was read`,
+    );
+    expect(requests).toEqual([]);
+    expect(readText(statePath)).toBe(before);
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
   it("ends with 1, not 0, when its lock cannot be removed", async () => {
     stubModel();
     const fs = hookedFs({

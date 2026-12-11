@@ -120,6 +120,8 @@ export type FsHooks = {
   before?: (call: string, path: string) => void | Promise<void>;
   /** The most bytes one write to path takes (0: none); undefined for all. */
   writeLimit?: (path: string) => number | undefined;
+  /** The most bytes one read of path gives (0: none, as at the end of a file); undefined for all. */
+  readLimit?: (path: string) => number | undefined;
 };
 
 export function failWith(code: string): Error {
@@ -142,7 +144,11 @@ export function hookedFs(hooks: FsHooks = {}): FileSystem & { calls: [string, st
         return handle.write(buffer, offset, most === undefined ? length : Math.min(most, length));
       }),
     read: (buffer, offset, length, position) =>
-      through("read", path, () => handle.read(buffer, offset, length, position)),
+      through("read", path, async () => {
+        const most = hooks.readLimit?.(path);
+        if (most === 0) return { bytesRead: 0 };
+        return handle.read(buffer, offset, most === undefined ? length : Math.min(most, length), position);
+      }),
     sync: () => through("sync", path, () => handle.sync()),
     truncate: (length) => through("truncate", path, () => handle.truncate(length)),
     stat: () => through("fstat", path, () => handle.stat()),

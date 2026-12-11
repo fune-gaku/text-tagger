@@ -53,24 +53,26 @@ export async function readLock(fs: FileSystem, path: string): Promise<LockInfo |
 
 /**
  * Removes the lock if it is still this run's (its token); someone else's is left. proceed is asked
- * last, just before the removal starts: when it says no, this run's lock stays. Returns whether
- * this run's lock is gone.
+ * last, just before the removal starts: when it says no, this run's lock stays. Returns "gone" when
+ * no lock of this run's is there any more, "kept" when proceed said no, and "unreadable" when a
+ * lock is there that cannot be read (whose it is cannot be told, so it is left).
  */
 export async function releaseLock(
   fs: FileSystem,
   path: string,
   token: string,
   proceed: () => boolean = () => true,
-): Promise<boolean> {
+): Promise<"gone" | "kept" | "unreadable"> {
   const found = await readLock(fs, path);
-  if (typeof found === "string" || found.token !== token) return true;
-  if (!proceed()) return false;
+  if (found === "unreadable") return "unreadable";
+  if (found === "missing" || found.token !== token) return "gone";
+  if (!proceed()) return "kept";
   try {
     await fs.unlink(path);
   } catch (error) {
     if (!isCode(error, "ENOENT")) throw error;
   }
-  return true;
+  return "gone";
 }
 
 /**
@@ -108,6 +110,7 @@ export async function unlock(
       return null;
     });
   } finally {
+    // When this fails, the run's cleanup tries again and says so.
     await disk.queue.run(() => releaseLock(disk.fs, paths.guard, guard.token)).catch(() => undefined);
   }
 }

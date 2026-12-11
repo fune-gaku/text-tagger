@@ -109,21 +109,26 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
   }
 }
 
-async function readAll(handle: Handle): Promise<Uint8Array> {
+/** All of the file, as long as it was when this started: a read that ends sooner stops the run. */
+async function readAll(handle: Handle, path: string): Promise<Uint8Array> {
   const { size } = await handle.stat();
   const bytes = new Uint8Array(size);
   let offset = 0;
   while (offset < size) {
     const { bytesRead } = await handle.read(bytes, offset, size - offset, offset);
-    if (bytesRead === 0) break;
+    if (bytesRead === 0) {
+      throw new StateFileError(
+        `the state file ${path} ended at byte ${String(offset)} of ${String(size)} while it was read: it is left as it was`,
+      );
+    }
     offset += bytesRead;
   }
-  return bytes.subarray(0, offset);
+  return bytes;
 }
 
 async function readBack(options: FileStoreOptions, handle: Handle, rows: readonly StoreRow[]): Promise<FileStore> {
   const { disk, path, cutPrefix, warn } = options;
-  const bytes = await disk.queue.run(() => readAll(handle));
+  const bytes = await disk.queue.run(() => readAll(handle, path));
   const rowsById = new Map(rows.map((row) => [row.id, row]));
   const state = new State(rowsById);
   const end = bytes.lastIndexOf(NEWLINE) + 1;
