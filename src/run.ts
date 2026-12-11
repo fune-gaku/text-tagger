@@ -1,0 +1,300 @@
+// The entry for one pass: each axis of the definition, one batch of rows from the store.
+import {
+  arrayJoinAgent,
+  copyAgent,
+  lookupDictionaryAgent,
+  mapAgent,
+  mergeObjectAgent,
+  nestedAgent,
+  totalAgent,
+} from "@graphai/vanilla";
+import {
+  GraphAI,
+  GraphAILogger,
+  type AgentFunctionInfo,
+  type AgentFunctionInfoDictionary,
+  type GraphData,
+} from "graphai";
+import { parse } from "yaml";
+import { answerCheckAgent } from "./agents/answer-check.ts";
+import { countAgent } from "./agents/count.ts";
+import { errorKind } from "./agents/error-kind.ts";
+import { isRecord } from "./agents/guards.ts";
+import { renderAgent } from "./agents/render.ts";
+import { sha256Agent } from "./agents/sha256.ts";
+import { storeClaimAgent } from "./agents/store-claim.ts";
+import { storeWriteAgent } from "./agents/store-write.ts";
+import { substringAgent } from "./agents/substring.ts";
+import { checkDefinition, checkSettings, type Definition, type Issue, type Settings } from "./definition.ts";
+import { checkVersion, checkYaml, promptYaml, taggingYaml } from "./graphs/generated.ts";
+import type { Store } from "./store.ts";
+
+/** Where openAIAgent sends: fixed, so OPENAI_BASE_URL cannot move the text elsewhere with the same key. */
+export const OPENAI_BASE_URL = "https://api.openai.com/v1";
+
+/** Room in the task queue for the short nodes (rendering, checking, the store) beside the LLM calls. */
+const OTHER_TASKS = 8;
+
+export type Counts = {
+  claimed: number;
+  succeeded: number;
+  failed: number;
+  stale: number;
+  unrecorded: number;
+  claimErrors: number;
+  inputTokens: number;
+  outputTokens: number;
+};
+
+export type AxisSummary = { axis: string; key: string } & Counts;
+
+/**
+ * One pass's counts. hasWork: some axis claimed a full batch, so calling again may find more.
+ * The counts are this pass's only: add up every pass of a run, and ask the store about rows that
+ * reached maxAttempts in an earlier run (rules.ts isExhausted), to tell whether everything is done.
+ */
+export type TaggingSummary = { hasWork: boolean; axes: AxisSummary[]; totals: Counts };
+
+export type TaggingOptions = {
+  /** The agent that sends to the LLM, registered under its name. Only openAIAgent for now. */
+  agents: { openAIAgent: AgentFunctionInfo };
+  store: Store;
+  apiKey?: string;
+  /** Versions to keep with each row's record, such as the installed packages'. */
+  versions?: Record<string, string>;
+};
+
+/** Thrown when the input is wrong (issues says what and where), or when the graph stops. */
+export class TaggingError extends Error {
+  readonly issues: Issue[];
+  constructor(message: string, issues: Issue[] = []) {
+    super(message);
+    this.name = "TaggingError";
+    this.issues = issues;
+  }
+}
+
+const COUNT_KEYS = [
+  "claimed",
+  "succeeded",
+  "failed",
+  "stale",
+  "unrecorded",
+  "claimErrors",
+  "inputTokens",
+  "outputTokens",
+] as const;
+
+/**
+ * Runs one pass. Everything is checked before the store is called. The package's nodes send the
+ * text to the LLM and nowhere else: not to a log, not to an exception's message, not to the
+ * store's write. The send agent and its SDK are outside that: the openai SDK, for one, logs the
+ * details of requests and answers when OPENAI_LOG=debug.
+ *
+ * GraphAI logs a failing node's inputs, which hold the text, so this sets GraphAI's logger, for the
+ * whole process, to one that writes nothing, and does not set it back (GraphAI cannot say what it
+ * was). Other GraphAI graphs in the same process then log nothing either. Do not set GraphAI's
+ * logger while this runs: an error in that time would log the text.
+ */
+export async function runTagging(
+  definition: Definition,
+  settings: Settings,
+  options: TaggingOptions,
+): Promise<TaggingSummary> {
+  const checked = checkInputs(definition, settings, options);
+  GraphAILogger.setLogger(() => undefined);
+  const graph = new GraphAI(
+    {
+      ...loadGraph(taggingYaml),
+      concurrency: {
+        global: checked.settings.concurrency + OTHER_TASKS,
+        labels: { llm: checked.settings.concurrency },
+      },
+    },
+    agentsFor(checked.send),
+    { config: configFor(checked.store, checked.apiKey), graphLoader: ({ fileName }) => loadNested(fileName) },
+  );
+  graph.injectValue("definition", checked.definition);
+  graph.injectValue("settings", checked.settings);
+  graph.injectValue("checkVersion", checkVersion);
+  graph.injectValue("versions", checked.versions);
+  let results: unknown;
+  try {
+    results = await graph.run();
+  } catch (error) {
+    // The error may come from any node and may quote the text: only its kind goes on.
+    throw new TaggingError(`the graph stopped (${errorKind(error)})`);
+  }
+  return summarize(results, checked.settings.batch);
+}
+
+type Checked = {
+  definition: Definition;
+  settings: Settings;
+  send: AgentFunctionInfo;
+  store: Store;
+  apiKey: string | undefined;
+  versions: Record<string, string>;
+};
+
+function checkInputs(definition: unknown, settings: unknown, options: unknown): Checked {
+  const issues: Issue[] = [];
+  const definitionChecked = checkDefinition(definition, "definition");
+  if (!definitionChecked.ok) issues.push(...definitionChecked.issues);
+  const settingsChecked = checkSettings(settings, "settings");
+  if (!settingsChecked.ok) issues.push(...settingsChecked.issues);
+  else if (settingsChecked.value.agent === "anthropicAgent") {
+    issues.push({
+      source: "settings",
+      path: "/agent",
+      message: "anthropicAgent is not accepted yet: its destination cannot be fixed (ANTHROPIC_BASE_URL)",
+    });
+  } else if (settingsChecked.value.agent !== "openAIAgent") {
+    issues.push({
+      source: "settings",
+      path: "/agent",
+      message: "agent:<name> is for next and submit, not for runTagging",
+    });
+  }
+  const add = (path: string, message: string): void => {
+    issues.push({ source: "options", path, message });
+  };
+  const given = isRecord(options) ? options : {};
+  if (!isRecord(options)) add("", "must be an object");
+  const agents = given.agents;
+  let send: AgentFunctionInfo | undefined;
+  if (!isRecord(agents)) add("/agents", "must be an object");
+  else {
+    for (const name of Object.keys(agents)) if (name !== "openAIAgent") add(`/agents/${name}`, "is not a known key");
+    const info = agents.openAIAgent;
+    if (isAgentInfo(info)) send = info;
+    else add("/agents/openAIAgent", "must be an agent (an object with an agent function)");
+  }
+  const store = given.store;
+  if (!isStore(store)) add("/store", "must have claim and write functions");
+  const apiKey = given.apiKey;
+  if (apiKey !== undefined && typeof apiKey !== "string") add("/apiKey", "must be a string");
+  const versions = given.versions;
+  if (versions !== undefined && !isStrings(versions)) add("/versions", "must map names to strings");
+  if (
+    issues.length > 0 ||
+    !definitionChecked.ok ||
+    !settingsChecked.ok ||
+    send === undefined ||
+    !isStore(store) ||
+    (apiKey !== undefined && typeof apiKey !== "string") ||
+    (versions !== undefined && !isStrings(versions))
+  ) {
+    throw new TaggingError("the input is not valid", issues);
+  }
+  return {
+    definition: definitionChecked.value,
+    settings: settingsChecked.value,
+    send,
+    store,
+    apiKey,
+    versions: { ...(versions ?? {}) },
+  };
+}
+
+function isAgentInfo(value: unknown): value is AgentFunctionInfo {
+  return isRecord(value) && typeof value.agent === "function";
+}
+
+function isStore(value: unknown): value is Store {
+  return isRecord(value) && typeof value.claim === "function" && typeof value.write === "function";
+}
+
+function isStrings(value: unknown): value is Record<string, string> {
+  return isRecord(value) && Object.values(value).every((item) => typeof item === "string");
+}
+
+function agentsFor(send: AgentFunctionInfo): AgentFunctionInfoDictionary {
+  return {
+    openAIAgent: send,
+    mapAgent,
+    nestedAgent,
+    copyAgent,
+    totalAgent,
+    lookupDictionaryAgent,
+    mergeObjectAgent,
+    arrayJoinAgent,
+    renderAgent,
+    sha256Agent,
+    answerCheckAgent,
+    substringAgent,
+    countAgent,
+    storeClaimAgent,
+    storeWriteAgent,
+  };
+}
+
+function configFor(store: Store, apiKey: string | undefined): Record<string, Record<string, unknown>> {
+  const send: Record<string, unknown> = { baseURL: OPENAI_BASE_URL };
+  if (apiKey !== undefined) send.apiKey = apiKey;
+  return { storeClaimAgent: { store }, storeWriteAgent: { store }, openAIAgent: send };
+}
+
+function loadGraph(yaml: string): GraphData {
+  const data: unknown = parse(yaml);
+  if (!isGraphData(data)) throw new TaggingError("a shipped graph is not valid");
+  return data;
+}
+
+function isGraphData(value: unknown): value is GraphData {
+  return isRecord(value) && isRecord(value.nodes);
+}
+
+/** The nested graphs tagging.yaml loads, parsed afresh each time; any other name is refused. */
+function loadNested(fileName: string): GraphData {
+  if (fileName === "prompt.yaml") return loadGraph(promptYaml);
+  if (fileName === "check.yaml") return loadGraph(checkYaml);
+  throw new TaggingError("tagging.yaml asked for a graph it does not ship");
+}
+
+function summarize(results: unknown, batch: number): TaggingSummary {
+  const axes = isRecord(results) && isRecord(results.axes) ? results.axes.summary : undefined;
+  if (!Array.isArray(axes)) throw new TaggingError("the graph returned an unexpected result");
+  const summaries = axes.map(axisSummary);
+  const totals = zeroCounts();
+  for (const summary of summaries) for (const key of COUNT_KEYS) totals[key] += summary[key];
+  return { hasWork: summaries.some((summary) => summary.claimed === batch), axes: summaries, totals };
+}
+
+function axisSummary(value: unknown): AxisSummary {
+  if (!isRecord(value) || typeof value.axis !== "string" || typeof value.key !== "string" || !isRecord(value.total)) {
+    throw new TaggingError("the graph returned an unexpected result");
+  }
+  // totalAgent gives an empty object for an axis with no rows: the counts start from 0.
+  const counts = zeroCounts();
+  for (const [key, count] of Object.entries(value.total)) {
+    if (!isCountKey(key) || key === "claimErrors" || !isWhole(count)) {
+      throw new TaggingError("the graph returned an unexpected result");
+    }
+    counts[key] = count;
+  }
+  if (!isWhole(value.claimErrors)) throw new TaggingError("the graph returned an unexpected result");
+  counts.claimErrors = value.claimErrors;
+  return { axis: value.axis, key: value.key, ...counts };
+}
+
+function zeroCounts(): Counts {
+  return {
+    claimed: 0,
+    succeeded: 0,
+    failed: 0,
+    stale: 0,
+    unrecorded: 0,
+    claimErrors: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+  };
+}
+
+function isCountKey(key: string): key is keyof Counts {
+  return COUNT_KEYS.some((name) => name === key);
+}
+
+function isWhole(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}

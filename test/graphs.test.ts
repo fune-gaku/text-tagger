@@ -4,6 +4,7 @@ import { GraphAILogger, type ResultData } from "graphai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 import { GRAPHS_DIR, readCheckVersion, readGraphs, renderGenerated } from "../scripts/embed-graphs.ts";
+import { isRecord } from "../src/agents/guards.ts";
 import { graphs } from "../src/index.ts";
 import { PROMPT_INPUTS, TOPIC_AXIS, graphData, runCheck, runPrompt, type PromptResult } from "./fixtures.ts";
 
@@ -248,7 +249,7 @@ describe("logging", () => {
 });
 
 describe("the shipped graphs", () => {
-  const files = { prompt: graphs.prompt, check: graphs.check };
+  const files = { prompt: graphs.prompt, check: graphs.check, tagging: graphs.tagging };
 
   function keys(value: unknown, found: string[] = []): string[] {
     if (Array.isArray(value)) for (const item of value) keys(item, found);
@@ -261,21 +262,52 @@ describe("the shipped graphs", () => {
     return found;
   }
 
-  it.each(Object.entries(files))("%s.yaml has no console or verbose key", (_name, yaml) => {
+  /** Every node, the nested graphs' included, as [id, node]. */
+  function nodes(graph: unknown, found: [string, Record<string, unknown>][] = []): [string, Record<string, unknown>][] {
+    if (!isRecord(graph) || !isRecord(graph.nodes)) return found;
+    for (const [id, node] of Object.entries(graph.nodes)) {
+      if (!isRecord(node)) continue;
+      found.push([id, node]);
+      nodes(node.graph, found);
+    }
+    return found;
+  }
+
+  it.each(Object.entries(files))("%s.yaml has no console, verbose or retry key", (_name, yaml) => {
     const found = keys(parse(yaml));
     expect(found).not.toContain("console");
     expect(found).not.toContain("verbose");
+    expect(found).not.toContain("retry");
   });
 
-  it.each(Object.entries(files))("%s.yaml has exactly one result node", (_name, yaml) => {
-    const results = Object.entries(graphData(yaml).nodes).filter(([, node]) => "isResult" in node && node.isResult);
-    expect(results.map(([id]) => id)).toEqual(["result"]);
+  it.each([
+    ["prompt", "result"],
+    ["check", "result"],
+    ["tagging", "axes"],
+  ] as const)("%s.yaml has exactly one result node at the top", (name, id) => {
+    const results = Object.entries(graphData(files[name]).nodes).filter(
+      ([, node]) => "isResult" in node && node.isResult,
+    );
+    expect(results.map(([each]) => each)).toEqual([id]);
+  });
+
+  it("labels only the three leaf nodes that wait on the store or the model", () => {
+    const labelled = Object.values(files).flatMap((yaml) =>
+      nodes(parse(yaml))
+        .filter(([, node]) => "label" in node)
+        .map(([id, node]) => [id, node.label, "graph" in node || "graphLoader" in node]),
+    );
+    expect(labelled).toEqual([
+      ["claim", "claim", false],
+      ["send", "llm", false],
+      ["write", "write", false],
+    ]);
   });
 
   it("are what src/graphs holds, embedded by npm run embed", () => {
-    const { prompt, check } = readGraphs();
-    expect(readFileSync(join(GRAPHS_DIR, "generated.ts"), "utf8")).toBe(renderGenerated(prompt, check));
-    expect(graphs).toEqual({ prompt, check, checkVersion: readCheckVersion(check) });
+    const { prompt, check, tagging } = readGraphs();
+    expect(readFileSync(join(GRAPHS_DIR, "generated.ts"), "utf8")).toBe(renderGenerated(prompt, check, tagging));
+    expect(graphs).toEqual({ prompt, check, tagging, checkVersion: readCheckVersion(check) });
   });
 
   it("refuses a check.yaml without a whole-number checkVersion", () => {

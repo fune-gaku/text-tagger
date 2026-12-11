@@ -8,6 +8,38 @@ test("the main entry resolves through the exports map", async () => {
   assert.equal(main.DEFINITION_FORMAT, 1);
 });
 
+test("the main entry exports these values and no others", async () => {
+  const main = await import("@fune-gaku/text-tagger");
+  assert.deepEqual(Object.keys(main).sort(), [
+    "DEFINITION_FORMAT",
+    "OPENAI_BASE_URL",
+    "TaggingError",
+    "answerCheckAgent",
+    "assembleText",
+    "checkDefinition",
+    "checkSettings",
+    "countAgent",
+    "createMemoryStore",
+    "definitionSchema",
+    "fingerprint",
+    "graphs",
+    "isExhausted",
+    "needsJudging",
+    "openAttempt",
+    "parseDefinition",
+    "parseSettings",
+    "recordOutcome",
+    "renderAgent",
+    "runTagging",
+    "settingsSchema",
+    "sha256Agent",
+    "storeClaimAgent",
+    "storeWriteAgent",
+    "substringAgent",
+  ]);
+  assert.deepEqual(Object.keys(main.graphs).sort(), ["check", "checkVersion", "prompt", "tagging"]);
+});
+
 test("the cli entry resolves through the exports map", async () => {
   const cli = await import("@fune-gaku/text-tagger/cli");
   assert.equal(typeof cli.main, "function");

@@ -7,6 +7,7 @@
 ## 必要なもの
 
 - Node 24（`.nvmrc`）。`scripts/` の TypeScript を Node がそのまま動かすため、開発には 24 以上が要ります。配るパッケージは Node 22.13 以上で動きます
+- Deno 2.9 以上（`brew install deno`）。`npm run verify` が、入れたパッケージを Deno でも動かします
 - gitleaks（`brew install gitleaks`）。コミットの前に秘密の値を探します
 - レビューに使う CLI（Codex CLI か Claude Code）
 
@@ -24,9 +25,15 @@ npm install
 npm run verify
 ```
 
-書式・lint・型・Vitest（`test/`）を確かめ、ビルドしてから、できたパッケージを `node --test`（`test-node/`）で確かめます。CI（`.github/workflows/ci.yml`）も同じものを回します。
+書式・lint・型・Vitest（`test/`）を確かめ、ビルドしてから、できたパッケージを `node --test`（`test-node/`）で確かめます。最後の `npm run test:pack` は、パッケージを `npm pack` して空のフォルダに入れ（npm のキャッシュだけを使い、install のスクリプトは動かしません）、`test-pack/smoke.mjs` の 1 回分を Node と Deno で動かします。キャッシュに依存のパッケージが無いと止まるので、先に `npm install` を済ませておきます。CI（`.github/workflows/ci.yml`）も同じものを回し、そのあと Node 22.13（`engines` の下限）でも同じ 1 回分を動かします。
 
-`src/graphs/` の `prompt.yaml` か `check.yaml` を直したら、`npm run embed` で `src/graphs/generated.ts` を書き直します。本体はファイルを読まないので、グラフを文字列として持っています。書き直し忘れは `npm run verify` の試験が見つけます。答えの確かめ方か引用の照合を変えたら、`checkVersion`（`check.yaml` にある版の値）を上げます。
+`src/graphs/` の YAML を直したら、`npm run embed` で `src/graphs/generated.ts` を書き直します。本体はファイルを読まないので、グラフを文字列として持っています。書き直し忘れは `npm run verify` の試験が見つけます。答えの確かめ方か引用の照合を変えたら、`checkVersion`（`check.yaml` にある版の値）を上げます。
+
+## 本文とログ
+
+`runTagging` は、本文をログ・例外の文・保管の口への記録に出しません。GraphAI は agent が例外を投げると、そのノードの入力（本文を含む）をロガーに出すので、`runTagging` は動かす前に毎回、GraphAI のロガーを何も出さないものに差し替えます。差し替えはプロセス全体に効き、元に戻しません（GraphAI には今のロガーを取り出す手段がありません）。そのため、同じプロセスのほかの GraphAI のグラフの診断も出なくなります。`runTagging` の実行中に GraphAI のロガーを差し替えないでください。その間の例外で本文が出ることがあります。
+
+記録するエラーは、決まった一覧（`src/agents/error-kind.ts`）にあるクラス名だけで、メッセージは使いません。この約束が守るのは、このパッケージのノードと GraphAI 本体までです。送る agent とその SDK は外にあります。分かっているものとして、openai SDK は環境変数 `OPENAI_LOG=debug` のとき、要求と答えの詳細をログに出し、本文や答えが入る経路があります（既定の `warn` では出しません）。試験は `test/run.test.ts` と `test/openai-agent.test.ts` にあります。
 
 ## レビュー
 

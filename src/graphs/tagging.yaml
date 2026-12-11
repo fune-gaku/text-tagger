@@ -1,0 +1,138 @@
+# One pass: for each axis of the definition, one batch of rows. It claims the rows from the store,
+# sends each row's text with the axis's prompt, checks the answer and writes the outcome.
+# Inputs, injected by runTagging: definition, settings (checked, with defaults), checkVersion
+# (graphs.checkVersion) and versions (kept with each row's record).
+# The text reaches only the rows node, the judge graph (user, send, check) and, through an error's
+# message, write; write keeps none of it. Labels are on leaf nodes only: claim, send (llm), write.
+version: 0.5
+nodes:
+  definition: {}
+  settings: {}
+  checkVersion: {}
+  versions: {}
+
+  axes:
+    agent: mapAgent
+    isResult: true
+    inputs:
+      rows: :definition.axes
+      settings: :settings
+      checkVersion: :checkVersion
+      versions: :versions
+    params:
+      rowKey: axis
+      compositeResult: true
+    graph:
+      version: 0.5
+      nodes:
+        prompt:
+          agent: nestedAgent
+          graphLoader:
+            fileName: prompt.yaml
+          inputs:
+            axis: :axis
+            method: :settings.method
+            agent: :settings.agent
+            model: :settings.model
+            checkVersion: :checkVersion
+
+        claim:
+          agent: storeClaimAgent
+          label: claim
+          inputs:
+            axis: :axis.id
+            key: :prompt.result.key
+            batch: :settings.batch
+            rejudge: :settings.rejudge
+            maxAttempts: :settings.maxAttempts
+
+        rows:
+          agent: mapAgent
+          if: :claim.rows
+          defaultValue:
+            write: []
+          inputs:
+            rows: :claim.rows
+            axisId: :axis.id
+            prompt: :prompt.result
+            settings: :settings
+            versions: :versions
+          params:
+            rowKey: claimed
+            compositeResult: true
+          graph:
+            version: 0.5
+            nodes:
+              judge:
+                agent: nestedAgent
+                params:
+                  supressError: true
+                inputs:
+                  row: :claimed
+                  prompt: :prompt
+                  settings: :settings
+                graph:
+                  version: 0.5
+                  nodes:
+                    user:
+                      agent: renderAgent
+                      inputs:
+                        template: :prompt.user
+                        values:
+                          text: :row.text
+                    send:
+                      agent: :settings.agent
+                      label: llm
+                      inputs:
+                        model: :settings.model
+                        system: :prompt.system
+                        prompt: :user
+                        response_format:
+                          type: json_schema
+                          json_schema: :prompt.answerType
+                    check:
+                      agent: nestedAgent
+                      graphLoader:
+                        fileName: check.yaml
+                      inputs:
+                        answerText: :send.text
+                        answerType: :prompt.answerType
+                        quotes: :prompt.quotes
+                        text: :row.text
+                        spans: :row.spans
+                    result:
+                      agent: copyAgent
+                      isResult: true
+                      inputs:
+                        ok: :check.result.ok
+                        tags: :check.result.tags
+                        violations: :check.result.violations
+                        inputTokens: :send.usage.prompt_tokens
+                        outputTokens: :send.usage.completion_tokens
+
+              write:
+                agent: storeWriteAgent
+                label: write
+                isResult: true
+                inputs:
+                  axis: :axisId
+                  id: :claimed.id
+                  attempt: :claimed.attempt
+                  fingerprint: :claimed.fingerprint
+                  key: :prompt.key
+                  judged: :judge
+                  versions: :versions
+
+        total:
+          agent: totalAgent
+          inputs:
+            array: :rows.write
+
+        summary:
+          agent: copyAgent
+          isResult: true
+          inputs:
+            axis: :axis.id
+            key: :prompt.result.key
+            claimErrors: :claim.errors
+            total: :total.data

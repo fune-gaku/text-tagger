@@ -1,0 +1,200 @@
+import type { AgentFunction, AgentFunctionInfo } from "graphai";
+import type { Outcome, WriteTarget } from "../store.ts";
+import { errorKind } from "./error-kind.ts";
+import { AUTHOR, LICENSE, REPOSITORY, isArray, isRecord, type Violation } from "./guards.ts";
+import { storeFrom } from "./store-config.ts";
+import type { Tag } from "./substring.ts";
+
+/** One row's share of the totals: tagging.yaml adds them up with totalAgent. */
+export type Tally = {
+  claimed: 1;
+  succeeded: number;
+  failed: number;
+  stale: number;
+  unrecorded: number;
+  inputTokens: number;
+  outputTokens: number;
+};
+
+/**
+ * What a judgement came to, built anew from the judge node's result. On an error that result holds
+ * the error and its message, which may quote the text or the answer: only the error's class is
+ * kept, and only when it is a known one (error-kind.ts).
+ */
+export function outcomeOf(
+  judged: unknown,
+  row: { key: string; fingerprint: string; versions: Record<string, string> },
+): Outcome {
+  const result = isRecord(judged) && isRecord(judged.result) ? judged.result : undefined;
+  const base = {
+    key: row.key,
+    fingerprint: row.fingerprint,
+    inputTokens: tokens(result?.inputTokens),
+    outputTokens: tokens(result?.outputTokens),
+    versions: { ...row.versions },
+  };
+  if (result !== undefined) {
+    const tags = readTags(result.tags);
+    const violations = readViolations(result.violations);
+    if (result.ok === true && tags !== null && violations?.length === 0) return { ...base, kind: "success", tags };
+    if (result.ok === false && violations !== null && violations.length > 0) {
+      return { ...base, kind: "failure", violations };
+    }
+  }
+  const onError = isRecord(judged) && isRecord(judged.onError) ? judged.onError : undefined;
+  const failure: Outcome = { ...base, kind: "failure", violations: [{ kind: "error", count: 1 }] };
+  if (onError !== undefined) failure.error = errorKind(onError.error);
+  return failure;
+}
+
+function tokens(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
+}
+
+function readTags(value: unknown): Tag[] | null {
+  if (!isArray(value)) return null;
+  const tags: Tag[] = [];
+  for (const tag of value) {
+    if (!isRecord(tag) || typeof tag.name !== "string" || !isArray(tag.quotes)) return null;
+    const quotes: { start: number; end: number }[] = [];
+    for (const span of tag.quotes) {
+      if (!isRecord(span) || typeof span.start !== "number" || typeof span.end !== "number") return null;
+      quotes.push({ start: span.start, end: span.end });
+    }
+    tags.push({ name: tag.name, quotes });
+  }
+  return tags;
+}
+
+function readViolations(value: unknown): Violation[] | null {
+  if (!isArray(value)) return null;
+  const violations: Violation[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.kind !== "string" || typeof item.count !== "number") return null;
+    violations.push({ kind: item.kind, count: item.count });
+  }
+  return violations;
+}
+
+function readTarget(inputs: Record<string, unknown>): {
+  target: WriteTarget;
+  key: string;
+  fingerprint: string;
+  versions: Record<string, string>;
+} | null {
+  const { axis, id, attempt, key, fingerprint, versions } = inputs;
+  if (
+    typeof axis !== "string" ||
+    typeof id !== "string" ||
+    typeof attempt !== "string" ||
+    typeof key !== "string" ||
+    typeof fingerprint !== "string" ||
+    !isRecord(versions)
+  ) {
+    return null;
+  }
+  const strings: Record<string, string> = {};
+  for (const [name, value] of Object.entries(versions)) {
+    if (typeof value !== "string") return null;
+    strings[name] = value;
+  }
+  return { target: { axis, id, attempt }, key, fingerprint, versions: strings };
+}
+
+/**
+ * Builds the outcome, hands it to the store and counts what happened. It never throws: a store
+ * that throws or answers something else is unrecorded, and so is a malformed input.
+ */
+export async function writeRow(config: unknown, inputs: Record<string, unknown>): Promise<Tally> {
+  const read = readTarget(inputs);
+  const outcome = read === null ? null : outcomeOf(inputs.judged, read);
+  const tally: Tally = {
+    claimed: 1,
+    succeeded: 0,
+    failed: 0,
+    stale: 0,
+    unrecorded: 0,
+    inputTokens: outcome?.inputTokens ?? 0,
+    outputTokens: outcome?.outputTokens ?? 0,
+  };
+  let status: unknown = "unrecorded";
+  if (read !== null && outcome !== null) {
+    try {
+      status = await storeFrom(config).write(read.target, outcome);
+    } catch {
+      status = "unrecorded";
+    }
+  }
+  if (status === "written" && outcome?.kind === "success") tally.succeeded = 1;
+  else if (status === "written") tally.failed = 1;
+  else if (status === "stale") tally.stale = 1;
+  else tally.unrecorded = 1;
+  return tally;
+}
+
+const storeWriteAgentFunction: AgentFunction<Record<string, never>, Tally, Record<string, unknown>, unknown> = async ({
+  namedInputs,
+  config,
+}) => writeRow(config, namedInputs);
+
+const TARGET = { axis: "topic", id: "r1", attempt: "1", key: "k1", fingerprint: "f1", versions: {} };
+
+export const storeWriteAgent: AgentFunctionInfo = {
+  name: "storeWriteAgent",
+  agent: storeWriteAgentFunction,
+  mock: storeWriteAgentFunction,
+  inputs: {
+    type: "object",
+    properties: {
+      axis: { type: "string" },
+      id: { type: "string" },
+      attempt: { type: "string" },
+      key: { type: "string" },
+      fingerprint: { type: "string" },
+      judged: { type: "object", description: "The judge node's result: { result } or { onError }." },
+      versions: { type: "object", description: "Versions to keep with the row's record." },
+    },
+    required: ["axis", "id", "attempt", "key", "fingerprint", "judged", "versions"],
+  },
+  output: {
+    type: "object",
+    properties: {
+      claimed: { type: "integer" },
+      succeeded: { type: "integer" },
+      failed: { type: "integer" },
+      stale: { type: "integer" },
+      unrecorded: { type: "integer" },
+      inputTokens: { type: "integer" },
+      outputTokens: { type: "integer" },
+    },
+    required: ["claimed", "succeeded", "failed", "stale", "unrecorded", "inputTokens", "outputTokens"],
+  },
+  samples: [
+    {
+      inputs: {
+        ...TARGET,
+        judged: {
+          result: {
+            ok: true,
+            tags: [{ name: "Food", quotes: [{ start: 8, end: 12 }] }],
+            violations: [],
+            inputTokens: 120,
+            outputTokens: 15,
+          },
+        },
+      },
+      params: {},
+      result: { claimed: 1, succeeded: 1, failed: 0, stale: 0, unrecorded: 0, inputTokens: 120, outputTokens: 15 },
+    },
+    {
+      inputs: { ...TARGET, judged: { onError: { message: "the message is not kept", error: {} } } },
+      params: {},
+      result: { claimed: 1, succeeded: 0, failed: 1, stale: 0, unrecorded: 0, inputTokens: 0, outputTokens: 0 },
+    },
+  ],
+  description: "Writes one row's outcome to the store in config and counts it; never throws.",
+  category: ["text-tagger"],
+  author: AUTHOR,
+  repository: REPOSITORY,
+  license: LICENSE,
+};

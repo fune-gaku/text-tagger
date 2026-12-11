@@ -115,36 +115,42 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
 export function parseDefinition(text: string, source: string): Parsed<Definition> {
   const read = readYaml(text, source);
-  if (!read.ok) return read;
+  return read.ok ? checkDefinition(read.value, source) : read;
+}
+
+export function parseSettings(text: string, source: string): Parsed<Settings> {
+  const read = readYaml(text, source);
+  return read.ok ? checkSettings(read.value, source) : read;
+}
+
+/** Checks a definition that is already data (read from YAML, or built in code). */
+export function checkDefinition(value: unknown, source: string): Parsed<Definition> {
   const validate = new Ajv({ strict: true, allErrors: true }).compile<Definition>(definitionSchema);
-  const value = read.value;
   const rules = definitionRules(value, source);
   if (validate(value)) return rules.length === 0 ? { ok: true, value } : { ok: false, issues: rules };
   return { ok: false, issues: [...schemaIssues(validate.errors, source), ...rules] };
 }
 
-export function parseSettings(text: string, source: string): Parsed<Settings> {
-  const read = readYaml(text, source);
-  if (!read.ok) return read;
+/** Checks settings that are already data, and fills in the defaults. */
+export function checkSettings(value: unknown, source: string): Parsed<Settings> {
   const validate = new Ajv({ strict: true, allErrors: true }).compile<RawSettings>(settingsSchema);
-  const raw = read.value;
-  const rules = settingsRules(raw, source);
-  if (!validate(raw)) return { ok: false, issues: [...schemaIssues(validate.errors, source), ...rules] };
+  const rules = settingsRules(value, source);
+  if (!validate(value)) return { ok: false, issues: [...schemaIssues(validate.errors, source), ...rules] };
   if (rules.length > 0) return { ok: false, issues: rules };
-  const method = raw.method ?? "bprime";
-  const evidence = raw.evidence ?? (method === "bprime" ? "position" : "none");
+  const method = value.method ?? "bprime";
+  const evidence = value.evidence ?? (method === "bprime" ? "position" : "none");
   return {
     ok: true,
     value: {
-      model: raw.model,
-      agent: raw.agent ?? "openAIAgent",
+      model: value.model,
+      agent: value.agent ?? "openAIAgent",
       method,
       evidence,
-      rejudge: raw.rejudge ?? "new",
-      batch: raw.batch ?? 20,
-      maxAttempts: raw.maxAttempts ?? 3,
-      concurrency: raw.concurrency ?? 4,
-      input: { id: raw.input.id, text: [...raw.input.text] },
+      rejudge: value.rejudge ?? "new",
+      batch: value.batch ?? 20,
+      maxAttempts: value.maxAttempts ?? 3,
+      concurrency: value.concurrency ?? 4,
+      input: { id: value.input.id, text: [...value.input.text] },
     },
   };
 }

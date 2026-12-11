@@ -6,7 +6,18 @@ import { countViolations } from "../src/agents/count.ts";
 import { render } from "../src/agents/render.ts";
 import { sha256OfParts } from "../src/agents/sha256.ts";
 import { quoteTags } from "../src/agents/substring.ts";
-import { answerCheckAgent, countAgent, renderAgent, sha256Agent, substringAgent } from "../src/index.ts";
+import { outcomeOf, writeRow } from "../src/agents/store-write.ts";
+import {
+  answerCheckAgent,
+  countAgent,
+  renderAgent,
+  sha256Agent,
+  storeClaimAgent,
+  storeWriteAgent,
+  substringAgent,
+  type Outcome,
+  type WriteTarget,
+} from "../src/index.ts";
 
 function call(info: AgentFunctionInfo, namedInputs: Record<string, unknown>): Promise<unknown> {
   return info.agent({ ...defaultTestContext, params: {}, namedInputs });
@@ -106,6 +117,13 @@ describe("answerCheckAgent", () => {
 
   it("does not throw on a broken answer", async () => {
     await expect(call(answerCheckAgent, { text: "{", schema })).resolves.toEqual({
+      data: null,
+      violations: [{ kind: "parse", count: 1 }],
+    });
+  });
+
+  it("counts no answer at all (a refusal) as one it cannot read", async () => {
+    await expect(call(answerCheckAgent, { text: null, schema })).resolves.toEqual({
       data: null,
       violations: [{ kind: "parse", count: 1 }],
     });
@@ -252,5 +270,160 @@ describe("countAgent", () => {
 
   it("checks its inputs", async () => {
     await expect(call(countAgent, { lists: [[{ kind: "x", count: 0 }]] })).rejects.toThrow("lists");
+  });
+});
+
+describe("storeClaimAgent", () => {
+  const REQUEST = { axis: "topic", key: "k1", batch: 2, rejudge: "new", maxAttempts: 3 };
+  const ROW = { id: "r1", attempt: "1", text: "review: cake", spans: [{ start: 8, end: 12 }], fingerprint: "f1" };
+
+  function claimWith(claim: (request: unknown) => unknown): Promise<unknown> {
+    return storeClaimAgent.agent({
+      ...defaultTestContext,
+      params: {},
+      namedInputs: REQUEST,
+      config: { store: { claim, write: () => "written" } },
+    });
+  }
+
+  it("passes the request to the store and returns copies of the rows", async () => {
+    const seen: unknown[] = [];
+    const rows = [ROW];
+    const claimed = await claimWith((request) => {
+      seen.push(request);
+      return Promise.resolve(rows);
+    });
+    expect(seen).toEqual([REQUEST]);
+    expect(claimed).toEqual({ rows: [ROW], errors: 0 });
+    rows[0] = { ...ROW, id: "changed" };
+    expect(claimed).toEqual({ rows: [ROW], errors: 0 });
+  });
+
+  it.each([
+    ["an exception", () => Promise.reject(new Error("down"))],
+    [
+      "a store that throws before it returns",
+      () => {
+        throw new Error("down");
+      },
+    ],
+    ["rows with an extra field only", () => Promise.resolve([{ id: "r1" }])],
+    ["text that is not a string", () => Promise.resolve([{ ...ROW, text: 1 }])],
+    ["a span that is not a whole number", () => Promise.resolve([{ ...ROW, spans: [{ start: 8.5, end: 12 }] }])],
+    ["a span that starts below 0", () => Promise.resolve([{ ...ROW, spans: [{ start: -1, end: 12 }] }])],
+    ["an empty fingerprint", () => Promise.resolve([{ ...ROW, fingerprint: "" }])],
+  ])("counts %s as one error with no rows", async (_what, claim) => {
+    await expect(claimWith(claim)).resolves.toEqual({ rows: [], errors: 1 });
+  });
+});
+
+describe("storeWriteAgent", () => {
+  const ROW = { key: "k1", fingerprint: "f1", versions: { a: "1" } };
+  const TARGET = { axis: "topic", id: "r1", attempt: "1", ...ROW };
+  const TAGS = [{ name: "Food", quotes: [{ start: 8, end: 12 }] }];
+  const SUCCESS = { result: { ok: true, tags: TAGS, violations: [], inputTokens: 5, outputTokens: 2 } };
+
+  function recorder(answer: unknown = "written"): {
+    store: { claim: () => Promise<never[]>; write: (target: WriteTarget, outcome: Outcome) => unknown };
+    writes: [WriteTarget, Outcome][];
+  } {
+    const writes: [WriteTarget, Outcome][] = [];
+    return {
+      writes,
+      store: {
+        claim: async () => Promise.resolve([]),
+        write: (target, outcome) => {
+          writes.push([target, outcome]);
+          if (typeof answer !== "function") return Promise.resolve(answer);
+          const answered: unknown = Reflect.apply(answer, undefined, []);
+          return answered;
+        },
+      },
+    };
+  }
+
+  it.each([
+    ["a success", SUCCESS, { kind: "success", tags: TAGS, inputTokens: 5, outputTokens: 2 }],
+    [
+      "a failed check",
+      { result: { ok: false, tags: null, violations: [{ kind: "choice", count: 2 }] } },
+      { kind: "failure", violations: [{ kind: "choice", count: 2 }] },
+    ],
+    [
+      "an error, kept by its class only",
+      { onError: { message: "SECRET in the message", error: new RangeError("SECRET") } },
+      { kind: "failure", violations: [{ kind: "error", count: 1 }], error: "RangeError" },
+    ],
+    [
+      "a success that still lists violations",
+      { result: { ...SUCCESS.result, violations: [{ kind: "shape", count: 1 }] } },
+      { kind: "failure", violations: [{ kind: "error", count: 1 }] },
+    ],
+    [
+      "a failure with no violations",
+      { result: { ok: false, violations: [] } },
+      { kind: "failure", violations: [{ kind: "error", count: 1 }] },
+    ],
+    ["tags of the wrong shape", { result: { ...SUCCESS.result, tags: [{ name: "Food" }] } }, { kind: "failure" }],
+    ["nothing it knows", "SECRET", { kind: "failure", violations: [{ kind: "error", count: 1 }] }],
+  ])("builds a new outcome from %s", (_what, judged, expected) => {
+    const outcome = outcomeOf(judged, ROW);
+    expect(outcome).toMatchObject({ key: "k1", fingerprint: "f1", versions: { a: "1" }, ...expected });
+    expect(JSON.stringify(outcome)).not.toContain("SECRET");
+  });
+
+  it.each([-1, 1.5, "5", null])("counts tokens of %s as 0", (tokens) => {
+    const outcome = outcomeOf({ result: { ...SUCCESS.result, inputTokens: tokens, outputTokens: tokens } }, ROW);
+    expect([outcome.inputTokens, outcome.outputTokens]).toEqual([0, 0]);
+  });
+
+  it("does not share the versions it was given", () => {
+    const versions = { a: "1" };
+    const outcome = outcomeOf(SUCCESS, { ...ROW, versions });
+    versions.a = "2";
+    expect(outcome.versions).toEqual({ a: "1" });
+  });
+
+  it.each([
+    ["written for a success", "written", SUCCESS, { succeeded: 1 }],
+    ["written for a failure", "written", { onError: { error: new Error("x") } }, { failed: 1 }],
+    ["stale", "stale", SUCCESS, { stale: 1 }],
+    ["unrecorded", "unrecorded", SUCCESS, { unrecorded: 1 }],
+    ["something else", "saved", SUCCESS, { unrecorded: 1 }],
+    ["an exception", () => Promise.reject(new Error("disk full")), SUCCESS, { unrecorded: 1 }],
+    [
+      "a throw before it returns",
+      () => {
+        throw new Error("disk full");
+      },
+      SUCCESS,
+      { unrecorded: 1 },
+    ],
+  ])("counts a store that answers %s", async (_what, answer, judged, counted) => {
+    const { store, writes } = recorder(answer);
+    const tally = await writeRow({ store }, { ...TARGET, judged });
+    const zero = { claimed: 1, succeeded: 0, failed: 0, stale: 0, unrecorded: 0 };
+    expect(tally).toMatchObject({ ...zero, ...counted });
+    expect(writes.map(([target]) => target)).toEqual([{ axis: "topic", id: "r1", attempt: "1" }]);
+  });
+
+  it.each([
+    ["no attempt", { ...TARGET, attempt: undefined }],
+    ["a version that is not a string", { ...TARGET, versions: { a: 1 } }],
+    ["no versions", { ...TARGET, versions: null }],
+  ])("counts %s as unrecorded without calling the store", async (_what, inputs) => {
+    const { store, writes } = recorder();
+    const tally = await writeRow({ store }, { ...inputs, judged: SUCCESS });
+    expect(tally).toMatchObject({ claimed: 1, unrecorded: 1, succeeded: 0 });
+    expect(writes).toEqual([]);
+  });
+
+  it("counts a missing store as unrecorded", async () => {
+    await expect(writeRow({}, { ...TARGET, judged: SUCCESS })).resolves.toMatchObject({ unrecorded: 1 });
+  });
+
+  it("is registered under its name with samples", () => {
+    expect(storeWriteAgent.name).toBe("storeWriteAgent");
+    expect(storeWriteAgent.samples.length).toBeGreaterThan(0);
   });
 });

@@ -44,8 +44,8 @@ export default defineConfig(
     },
   },
   {
-    // Plain JavaScript: test-node/ runs on the built package, before or without a type check.
-    files: ["eslint.config.js", "test-node/**/*.mjs"],
+    // Plain JavaScript: test-node/ and test-pack/ run on the built package, before or without a type check.
+    files: ["eslint.config.js", "test-node/**/*.mjs", "test-pack/**/*.mjs"],
     extends: [tseslint.configs.disableTypeChecked],
   },
 );
