@@ -122,23 +122,25 @@ function prepare(
   const prepared: { id: string; values: Record<string, string> }[] = [];
   for (let index = 0; index < count; index += 1) {
     const row = String(index + 1);
-    let record: unknown;
+    let isObject: boolean;
     let id: unknown;
     let pairs: (readonly [string, unknown])[] = [];
     try {
-      // The row and its columns are read once, here. A getter on the list or a proxy can throw,
-      // and its message may quote the text.
+      // The row and its columns are read, and the row's kind decided, once, here. A getter on the
+      // list or a proxy can throw (even when asked whether it is an array), and its message may
+      // quote the text.
       const read: unknown = records[index];
-      record = read;
-      if (isRecord(read)) {
-        id = own(read, input.id);
-        pairs = input.text.map((column) => [column, own(read, column)] as const);
+      const object = isRecord(read) ? read : undefined;
+      isObject = object !== undefined;
+      if (object !== undefined) {
+        id = own(object, input.id);
+        pairs = input.text.map((column) => [column, own(object, column)] as const);
       }
     } catch {
       problems.push(`row ${row} cannot be read`);
       continue;
     }
-    if (!isRecord(record)) {
+    if (!isObject) {
       problems.push(`row ${row} is not an object`);
       continue;
     }

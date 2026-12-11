@@ -236,6 +236,22 @@ describe("createMemoryStore", () => {
     expect(text).not.toContain(SECRET);
   });
 
+  it("decides once that a row is an object, before it reads the columns", async () => {
+    const { proxy, revoke } = Proxy.revocable(
+      { id: "a", review: "The cake." },
+      {
+        getOwnPropertyDescriptor: (target, key) => {
+          const found = Reflect.getOwnPropertyDescriptor(target, key);
+          if (key === "review") revoke();
+          return found;
+        },
+      },
+    );
+    const store = await createMemoryStore([proxy], INPUT);
+    const claimed = await store.claim({ axis: "topic", key: "k", batch: 5, rejudge: "new", maxAttempts: 3 });
+    expect(claimed.map((row) => row.text)).toEqual(["review: The cake."]);
+  });
+
   it("reads the input once, and checks and assembles the rows with the same columns", async () => {
     let reads = 0;
     const input = Object.defineProperty({ id: "id", text: ["unused"] }, "text", {

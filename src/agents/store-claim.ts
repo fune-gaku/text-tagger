@@ -13,8 +13,10 @@ export type Claimed = { rows: ClaimedRow[]; errors: number };
 export async function claimRows(config: unknown, request: ClaimRequest): Promise<Claimed> {
   try {
     const store = storeFrom(config);
-    // Reading the rows is inside too: a getter on what the store returned may throw.
-    const rows = readRows(await store.claim(request), request.batch);
+    // The store gets its own copy of the request: what it does to it cannot change the limit the
+    // rows are checked against. Reading the rows is inside the try too: a getter on what the store
+    // returned may throw.
+    const rows = readRows(await store.claim({ ...request }), request.batch);
     return rows === null ? { rows: [], errors: 1 } : { rows, errors: 0 };
   } catch {
     return { rows: [], errors: 1 };

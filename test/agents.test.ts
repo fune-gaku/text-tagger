@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { defaultTestContext, type AgentFunctionInfo } from "graphai";
 import { describe, expect, it } from "vitest";
 import { checkAnswer } from "../src/agents/answer-check.ts";
+import { isRecord } from "../src/agents/guards.ts";
 import { countViolations } from "../src/agents/count.ts";
 import { render } from "../src/agents/render.ts";
 import { sha256OfParts } from "../src/agents/sha256.ts";
@@ -355,6 +356,14 @@ describe("storeClaimAgent", () => {
     await expect(claimWith(() => Promise.resolve(rows))).resolves.toEqual({ rows: [ROW], errors: 0 });
   });
 
+  it("checks the rows against the batch it asked for, whatever the store does to the request", async () => {
+    const claimed = claimWith((request) => {
+      if (isRecord(request)) request.batch = 3;
+      return Promise.resolve([ROW, { ...ROW, id: "r2" }, { ...ROW, id: "r3" }]);
+    });
+    await expect(claimed).resolves.toEqual({ rows: [], errors: 1 });
+  });
+
   it("counts spans with a hole as one error", async () => {
     await expect(claimWith(() => Promise.resolve([{ ...ROW, spans: Array<unknown>(1) }]))).resolves.toEqual({
       rows: [],
@@ -506,6 +515,25 @@ describe("storeWriteAgent", () => {
     const tally = await writeRow({ store }, { ...inputs, judged: SUCCESS });
     expect(tally).toMatchObject({ claimed: 1, unrecorded: 1, succeeded: 0 });
     expect(writes).toEqual([]);
+  });
+
+  it("counts a success as written, whatever the store does to the outcome it was given", async () => {
+    const { store, writes } = recorder();
+    const tally = await writeRow(
+      {
+        store: {
+          ...store,
+          write: (target: WriteTarget, outcome: Outcome) => {
+            const answered = store.write(target, outcome);
+            Object.assign(outcome, { kind: "failure" });
+            return answered;
+          },
+        },
+      },
+      { ...TARGET, judged: SUCCESS },
+    );
+    expect(tally).toMatchObject({ succeeded: 1, failed: 0 });
+    expect(writes).toHaveLength(1);
   });
 
   it("keeps a version named __proto__ as a version", async () => {

@@ -165,14 +165,17 @@ export async function writeRow(config: unknown, inputs: Record<string, unknown>)
     outputTokens: outcome?.outputTokens ?? 0,
   };
   let status: unknown = "unrecorded";
+  // Decided before the store is called; the store gets its own copies, so what it does to them
+  // changes neither this nor the counts.
+  const success = outcome?.kind === "success";
   if (read !== null && outcome !== null) {
     try {
-      status = await storeFrom(config).write(read.target, outcome);
+      status = await storeFrom(config).write({ ...read.target }, structuredClone(outcome));
     } catch {
       status = "unrecorded";
     }
   }
-  if (status === "written" && outcome?.kind === "success") tally.succeeded = 1;
+  if (status === "written" && success) tally.succeeded = 1;
   else if (status === "written") tally.failed = 1;
   else if (status === "stale") tally.stale = 1;
   else tally.unrecorded = 1;
