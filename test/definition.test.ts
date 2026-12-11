@@ -88,11 +88,14 @@ describe("parseDefinition", () => {
     expect(pathsFor(definition({ axes: [axis({ id })] }))).toEqual(["/axes/0/id"]);
   });
 
-  it.each(["__proto__", "constructor", "Constructor", "PROTOTYPE"])("stops the reserved axis id %s", (id) => {
-    expect(issuesFor(definition({ axes: [axis({ id })] }))).toEqual([
-      { source: SOURCE, path: "/axes/0/id", message: "is a reserved name" },
-    ]);
-  });
+  it.each(["__proto__", "constructor", "Constructor", "PROTOTYPE", "id", "ID"])(
+    "stops the reserved axis id %s",
+    (id) => {
+      expect(issuesFor(definition({ axes: [axis({ id })] }))).toEqual([
+        { source: SOURCE, path: "/axes/0/id", message: "is a reserved name" },
+      ]);
+    },
+  );
 
   it("stops two axes with one id", () => {
     expect(issuesFor(definition({ axes: [axis(), axis()] }))).toEqual([
@@ -119,15 +122,18 @@ describe("parseDefinition", () => {
     expect(pathsFor(definition({ axes: [axis({ choices: choices([""]) })] }))).toEqual(["/axes/0/choices/0/name"]);
   });
 
-  it.each(["=SUM(A1)", "+1", "-1", "@home"])("stops the choice name %j, which a spreadsheet would run", (name) => {
-    expect(issuesFor(definition({ axes: [axis({ choices: choices([name]) })] }))).toEqual([
-      {
-        source: SOURCE,
-        path: "/axes/0/choices/0/name",
-        message: `starts with '${name.charAt(0)}', which a spreadsheet would read as a formula`,
-      },
-    ]);
-  });
+  it.each(["=SUM(A1)", "+1", "-1", "@home", "\uFF1DSUM(A1)", "\uFF0B1", "\uFF0D1", "\uFF20home"])(
+    "stops the choice name %j, which a spreadsheet would run",
+    (name) => {
+      expect(issuesFor(definition({ axes: [axis({ choices: choices([name]) })] }))).toEqual([
+        {
+          source: SOURCE,
+          path: "/axes/0/choices/0/name",
+          message: `starts with '${name.charAt(0)}', which a spreadsheet would read as a formula`,
+        },
+      ]);
+    },
+  );
 
   it.each(["Food\tDrink", "Food\nDrink", "Food\u0007"])("stops a control character in %j", (name) => {
     expect(issuesFor(definition({ axes: [axis({ choices: choices([name]) })] })).map((i) => i.message)).toContain(
@@ -192,6 +198,7 @@ describe("parseDefinition", () => {
 });
 
 describe("parseSettings", () => {
+  const ANY_STRING: unknown = expect.any(String);
   const minimal = { model: "a-model", input: { id: "id", text: ["body"] } };
 
   function settingsIssues(value: unknown): Issue[] {
@@ -271,6 +278,39 @@ describe("parseSettings", () => {
   ])("stops %s %j", (key, value) => {
     expect(settingsIssues({ ...minimal, [key]: value }).map((issue) => issue.message)).toEqual([
       expect.stringMatching(/^must be one of /),
+    ]);
+  });
+
+  it("stops the id column among the text columns", () => {
+    expect(settingsIssues({ model: "m", input: { id: "id", text: ["body", "id"] } })).toEqual([
+      { source: "settings.yaml", path: "/input/text/1", message: "is the id column (input.id)" },
+    ]);
+  });
+
+  it("puts the flags over the file, input.id and input.text each on its own, and names the flags", () => {
+    const parsed = parseSettings(
+      stringify({ ...minimal, batch: 5, input: { id: "no", text: ["body"] } }),
+      "settings.yaml",
+      {
+        model: "b-model",
+        input: { id: "id" },
+      },
+    );
+    expect(parsed.ok && parsed.value).toMatchObject({
+      model: "b-model",
+      batch: 5,
+      input: { id: "id", text: ["body"] },
+    });
+    const replaced = parseSettings(stringify(minimal), "settings.yaml", { input: { text: ["title", "body"] } });
+    expect(replaced.ok && replaced.value.input.text).toEqual(["title", "body"]);
+    const wrong = parseSettings(stringify({ ...minimal, concurrency: 0 }), "settings.yaml", {
+      batch: "many",
+      input: { text: ["id"] },
+    });
+    expect(wrong.ok ? [] : wrong.issues).toEqual([
+      { source: "flags", path: "/batch", message: ANY_STRING },
+      { source: "settings.yaml", path: "/concurrency", message: ANY_STRING },
+      { source: "flags", path: "/input/text/0", message: "is the id column (input.id)" },
     ]);
   });
 

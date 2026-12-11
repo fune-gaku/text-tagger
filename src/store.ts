@@ -37,3 +37,12 @@ export interface Store {
   /** Keeps the outcome if the attempt is still open, and closes it. */
   write(target: WriteTarget, outcome: Outcome): Promise<WriteStatus>;
 }
+
+/**
+ * A store that can say how many of its rows have failed maxAttempts times with this key and their
+ * current text (rules.ts isExhausted): after a run, such rows are still not done. It is not part of
+ * Store, which runTagging calls: runTagging does not need it.
+ */
+export interface ExhaustedCounter {
+  exhausted(axis: string, key: string, maxAttempts: number): Promise<number>;
+}

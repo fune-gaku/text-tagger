@@ -25,6 +25,15 @@ export type Settings = {
   input: { id: string; text: string[] };
 };
 
+/**
+ * Settings given another way than the settings file, such as command-line flags. Each key given
+ * here takes the file's place (input.id and input.text each on their own); the values are checked
+ * with the rest, and their issues name "flags" as their source.
+ */
+export type SettingsOverrides = { [K in Exclude<keyof Settings, "input">]?: unknown } & {
+  input?: { id?: unknown; text?: unknown };
+};
+
 export type Issue = { source: string; path: string; message: string };
 export type Parsed<T> = { ok: true; value: T } | { ok: false; issues: Issue[] };
 
@@ -108,8 +117,10 @@ export const settingsSchema = {
 
 type RawSettings = Partial<Omit<Settings, "input">> & Pick<Settings, "model" | "input">;
 
-const RESERVED_IDS = new Set(["__proto__", "constructor", "prototype"]);
-const FORMULA_START = /^[=+\-@]/;
+// Axis ids become object keys, and id is the output's first column.
+const RESERVED_IDS = new Set(["__proto__", "constructor", "prototype", "id"]);
+// A spreadsheet in a Japanese locale reads the full-width signs as a formula too (OWASP, CSV Injection).
+const FORMULA_START = /^[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/;
 // eslint-disable-next-line no-control-regex -- control characters are what this looks for
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
@@ -118,9 +129,46 @@ export function parseDefinition(text: string, source: string): Parsed<Definition
   return read.ok ? checkDefinition(read.value, source) : read;
 }
 
-export function parseSettings(text: string, source: string): Parsed<Settings> {
+export function parseSettings(text: string, source: string, overrides?: SettingsOverrides): Parsed<Settings> {
   const read = readYaml(text, source);
-  return read.ok ? checkSettings(read.value, source) : read;
+  if (!read.ok) return read;
+  if (overrides === undefined || !isRecord(read.value)) return checkSettings(read.value, source);
+  const { value, given } = overlay(read.value, overrides);
+  const checked = checkSettings(value, source);
+  if (checked.ok) return checked;
+  const fromFlags = (path: string): boolean => given.some((key) => path === key || path.startsWith(`${key}/`));
+  return {
+    ok: false,
+    issues: checked.issues.map((issue) => (fromFlags(issue.path) ? { ...issue, source: "flags" } : issue)),
+  };
+}
+
+/** The file's settings with the overrides in place, and the paths the overrides gave. */
+function overlay(
+  file: Record<string, unknown>,
+  overrides: SettingsOverrides,
+): { value: Record<string, unknown>; given: string[] } {
+  const value: Record<string, unknown> = { ...file };
+  const given: string[] = [];
+  for (const [key, override] of Object.entries(overrides)) {
+    if (key === "input" || override === undefined) continue;
+    value[key] = override;
+    given.push(`/${key}`);
+  }
+  const input = overrides.input;
+  if (input !== undefined && (input.id !== undefined || input.text !== undefined)) {
+    const merged: Record<string, unknown> = isRecord(file.input) ? { ...file.input } : {};
+    if (input.id !== undefined) {
+      merged.id = input.id;
+      given.push("/input/id");
+    }
+    if (input.text !== undefined) {
+      merged.text = input.text;
+      given.push("/input/text");
+    }
+    value.input = merged;
+  }
+  return { value, given };
 }
 
 /** Checks a definition that is already data (read from YAML, or built in code). */
@@ -242,11 +290,28 @@ function listOf(values: unknown): string {
   return Array.isArray(values) ? values.map((item) => JSON.stringify(item)).join(", ") : "the listed values";
 }
 
-/** Method a does not quote the text, so it keeps no evidence: checked whatever else is wrong. */
+/**
+ * The rules a JSON Schema cannot say, checked whatever else is wrong. Method a does not quote the
+ * text, so it keeps no evidence. The id column cannot be a text column: the id is kept in the state
+ * file and shown in the output, the text is not.
+ */
 function settingsRules(data: unknown, source: string): Issue[] {
-  if (!isRecord(data) || data.method !== "a") return [];
-  if (data.evidence !== "position" && data.evidence !== "text") return [];
-  return [{ source, path: "/evidence", message: "must be none with method a, which does not quote the text" }];
+  if (!isRecord(data)) return [];
+  const issues: Issue[] = [];
+  if (data.method === "a" && (data.evidence === "position" || data.evidence === "text")) {
+    issues.push({ source, path: "/evidence", message: "must be none with method a, which does not quote the text" });
+  }
+  const input = data.input;
+  const id = isRecord(input) ? input.id : undefined;
+  const text = isRecord(input) ? input.text : undefined;
+  if (typeof id === "string" && Array.isArray(text)) {
+    text.forEach((column: unknown, index) => {
+      if (column === id) {
+        issues.push({ source, path: `/input/text/${String(index)}`, message: "is the id column (input.id)" });
+      }
+    });
+  }
+  return issues;
 }
 
 /** The rules a JSON Schema cannot say, checked on whatever shape the data has. */

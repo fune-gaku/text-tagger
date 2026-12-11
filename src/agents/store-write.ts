@@ -1,6 +1,6 @@
 import type { AgentFunction, AgentFunctionInfo } from "graphai";
 import type { Outcome, WriteTarget } from "../store.ts";
-import { errorKind } from "./error-kind.ts";
+import { errorKind, isErrorKind } from "./error-kind.ts";
 import {
   AUTHOR,
   LICENSE,
@@ -69,7 +69,8 @@ function isWhole(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
-function readTags(value: unknown): Tag[] | null {
+/** Tags as an outcome keeps them: names, and quotes at whole positions with start <= end. */
+export function readTags(value: unknown): Tag[] | null {
   const items = readList(value);
   if (items === null) return null;
   const tags: Tag[] = [];
@@ -90,7 +91,8 @@ function readTags(value: unknown): Tag[] | null {
   return tags;
 }
 
-function readViolations(value: unknown): Violation[] | null {
+/** Violations as an outcome keeps them: known kinds, each counted once or more. */
+export function readViolations(value: unknown): Violation[] | null {
   const items = readList(value);
   if (items === null) return null;
   const violations: Violation[] = [];
@@ -104,6 +106,59 @@ function readViolations(value: unknown): Violation[] | null {
   return violations;
 }
 
+const OUTCOME_KEYS = ["key", "fingerprint", "inputTokens", "outputTokens", "versions", "kind"];
+
+/**
+ * An outcome read back from somewhere else (a store's own file), checked to have the shape
+ * outcomeOf builds and nothing more: the same tags and violations, an error that errorKind could
+ * have given, versions that are strings only, tokens that are whole numbers. null if anything differs.
+ */
+export function readOutcome(value: unknown): Outcome | null {
+  if (!isPlainRecord(value)) return null;
+  const { key, fingerprint, inputTokens, outputTokens, versions, kind } = value;
+  const strings = readVersions(versions);
+  if (
+    typeof key !== "string" ||
+    key === "" ||
+    typeof fingerprint !== "string" ||
+    fingerprint === "" ||
+    !isWhole(inputTokens) ||
+    !isWhole(outputTokens) ||
+    strings === null
+  ) {
+    return null;
+  }
+  const base = { key, fingerprint, inputTokens, outputTokens, versions: strings };
+  const keys = Object.keys(value);
+  if (kind === "success") {
+    const tags = readTags(value.tags);
+    if (tags === null || !sameKeys(keys, [...OUTCOME_KEYS, "tags"])) return null;
+    return { ...base, kind, tags };
+  }
+  if (kind !== "failure") return null;
+  const violations = readViolations(value.violations);
+  if (violations === null || violations.length === 0) return null;
+  const error = value.error;
+  if (error === undefined)
+    return sameKeys(keys, [...OUTCOME_KEYS, "violations"]) ? { ...base, kind, violations } : null;
+  if (typeof error !== "string" || !isErrorKind(error) || !sameKeys(keys, [...OUTCOME_KEYS, "violations", "error"])) {
+    return null;
+  }
+  return { ...base, kind, violations, error };
+}
+
+function sameKeys(keys: readonly string[], expected: readonly string[]): boolean {
+  return keys.length === expected.length && expected.every((key) => keys.includes(key));
+}
+
+function readVersions(value: unknown): Record<string, string> | null {
+  if (!isPlainRecord(value)) return null;
+  const entries = Object.entries(value);
+  if (!entries.every((entry): entry is [string, string] => typeof entry[1] === "string")) return null;
+  // fromEntries defines each key as its own property; an assignment would treat __proto__ as the prototype.
+  return Object.fromEntries(entries);
+}
+
 function readTarget(inputs: Record<string, unknown>): {
   target: WriteTarget;
   key: string;
@@ -111,20 +166,17 @@ function readTarget(inputs: Record<string, unknown>): {
   versions: Record<string, string>;
 } | null {
   const { axis, id, attempt, key, fingerprint, versions } = inputs;
+  const strings = readVersions(versions);
   if (
     typeof axis !== "string" ||
     typeof id !== "string" ||
     typeof attempt !== "string" ||
     typeof key !== "string" ||
     typeof fingerprint !== "string" ||
-    !isPlainRecord(versions)
+    strings === null
   ) {
     return null;
   }
-  const entries = Object.entries(versions);
-  if (!entries.every((entry): entry is [string, string] => typeof entry[1] === "string")) return null;
-  // fromEntries defines each key as its own property; an assignment would treat __proto__ as the prototype.
-  const strings: Record<string, string> = Object.fromEntries(entries);
   return { target: { axis, id, attempt }, key, fingerprint, versions: strings };
 }
 
