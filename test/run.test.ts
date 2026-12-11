@@ -133,6 +133,72 @@ describe("the entry", () => {
     expect(issues[0]?.message).toContain(reason);
   });
 
+  describe("an input that throws when read", () => {
+    const SECRET = "SECRET7f1eprivatereport";
+    function throwing<T extends object>(value: T, key: string): T {
+      return Object.defineProperty({ ...value }, key, {
+        enumerable: true,
+        get: () => {
+          throw new Error(SECRET);
+        },
+      });
+    }
+    const throwingKeys = new Proxy(
+      {},
+      {
+        ownKeys: () => {
+          throw new Error(SECRET);
+        },
+      },
+    );
+
+    it.each([
+      [
+        "a definition with a getter",
+        "definition",
+        (o: Record<string, unknown>) => [throwing(DEFINITION, "axes"), settingsWith(), o],
+      ],
+      [
+        "settings with a getter",
+        "settings",
+        (o: Record<string, unknown>) => [DEFINITION, throwing(settingsWith(), "model"), o],
+      ],
+      [
+        "a store whose claim is a getter",
+        "options",
+        (o: Record<string, unknown>) => [
+          DEFINITION,
+          settingsWith(),
+          { ...o, store: throwing({ write: vi.fn() }, "claim") },
+        ],
+      ],
+      [
+        "agents that cannot list their keys",
+        "options",
+        (o: Record<string, unknown>) => [DEFINITION, settingsWith(), { ...o, agents: throwingKeys }],
+      ],
+      [
+        "versions with a getter",
+        "options",
+        (o: Record<string, unknown>) => [DEFINITION, settingsWith(), { ...o, versions: throwing({}, "a") }],
+      ],
+    ] as const)("refuses %s with a fixed message, without the exception", async (_what, source, build) => {
+      const store = { claim: vi.fn(), write: vi.fn() };
+      const send = mockSend();
+      const [definition, settings, options] = build({ agents: { openAIAgent: send }, store });
+      const error = await caught(runUnchecked(definition, settings, options));
+      expect(error).toBeInstanceOf(TaggingError);
+      const tagging = error instanceof TaggingError ? error : undefined;
+      expect(tagging?.issues).toContainEqual({ source, path: "", message: "cannot be read" });
+      expect(`${String(tagging?.message)} ${String(tagging?.stack)} ${JSON.stringify(tagging?.issues)}`).not.toContain(
+        SECRET,
+      );
+      expect(tagging?.cause).toBeUndefined();
+      expect(store.claim).not.toHaveBeenCalled();
+      expect(send.calls).toHaveLength(0);
+    });
+  });
+
   it("checks values built in code, and fills in the settings' defaults", async () => {
     const send = mockSend();
     const store = { claim: vi.fn(async () => Promise.resolve([])), write: vi.fn() };

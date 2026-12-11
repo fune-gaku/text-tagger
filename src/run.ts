@@ -139,23 +139,45 @@ type Checked = {
 
 function checkInputs(definition: unknown, settings: unknown, options: unknown): Checked {
   const issues: Issue[] = [];
-  const definitionChecked = checkDefinition(definition, "definition");
-  if (!definitionChecked.ok) issues.push(...definitionChecked.issues);
-  const settingsChecked = checkSettings(settings, "settings");
-  if (!settingsChecked.ok) issues.push(...settingsChecked.issues);
-  else if (settingsChecked.value.agent === "anthropicAgent") {
+  const definitionChecked = readSafely("definition", issues, () => checkDefinition(definition, "definition"));
+  if (definitionChecked?.ok === false) issues.push(...definitionChecked.issues);
+  const settingsChecked = readSafely("settings", issues, () => checkSettings(settings, "settings"));
+  if (settingsChecked?.ok === false) issues.push(...settingsChecked.issues);
+  else if (settingsChecked?.value.agent === "anthropicAgent") {
     issues.push({
       source: "settings",
       path: "/agent",
       message: "anthropicAgent is not accepted yet: its destination cannot be fixed (ANTHROPIC_BASE_URL)",
     });
-  } else if (settingsChecked.value.agent !== "openAIAgent") {
+  } else if (settingsChecked !== undefined && settingsChecked.value.agent !== "openAIAgent") {
     issues.push({
       source: "settings",
       path: "/agent",
       message: "agent:<name> is for next and submit, not for runTagging",
     });
   }
+  const read = readSafely("options", issues, () => readOptions(options, issues));
+  if (issues.length > 0 || definitionChecked?.ok !== true || settingsChecked?.ok !== true || read === undefined) {
+    throw new TaggingError("the input is not valid", issues);
+  }
+  return { definition: definitionChecked.value, settings: settingsChecked.value, ...read };
+}
+
+/**
+ * Runs read; if it throws (a getter or a proxy in what the caller passed), records that source
+ * as one that cannot be read. The exception is dropped: its message may quote the text.
+ */
+function readSafely<T>(source: string, issues: Issue[], read: () => T): T | undefined {
+  try {
+    return read();
+  } catch {
+    issues.push({ source, path: "", message: "cannot be read" });
+    return undefined;
+  }
+}
+
+function readOptions(options: unknown, issues: Issue[]): Omit<Checked, "definition" | "settings"> | undefined {
+  const before = issues.length;
   const add = (path: string, message: string): void => {
     issues.push({ source: "options", path, message });
   };
@@ -177,24 +199,15 @@ function checkInputs(definition: unknown, settings: unknown, options: unknown): 
   const versions = given.versions;
   if (versions !== undefined && !isStrings(versions)) add("/versions", "must map names to strings");
   if (
-    issues.length > 0 ||
-    !definitionChecked.ok ||
-    !settingsChecked.ok ||
+    issues.length > before ||
     send === undefined ||
     !isStore(store) ||
     (apiKey !== undefined && typeof apiKey !== "string") ||
     (versions !== undefined && !isStrings(versions))
   ) {
-    throw new TaggingError("the input is not valid", issues);
+    return undefined;
   }
-  return {
-    definition: definitionChecked.value,
-    settings: settingsChecked.value,
-    send,
-    store,
-    apiKey,
-    versions: { ...(versions ?? {}) },
-  };
+  return { send, store, apiKey, versions: { ...(versions ?? {}) } };
 }
 
 function isAgentInfo(value: unknown): value is AgentFunctionInfo {
