@@ -1,6 +1,6 @@
 // A store that keeps everything in memory: for tests, for trying the package from code, and as a
 // model for writing a store of your own. It follows the rules in rules.ts.
-import { isPlainRecord, isRecord } from "./agents/guards.ts";
+import { isPlainRecord, isRecord, readLength, readList } from "./agents/guards.ts";
 import { type Entry, isExhausted, needsJudging, openAttempt, recordOutcome } from "./rules.ts";
 import type { ClaimedRow, Store } from "./store.ts";
 import { assembleText, fingerprint } from "./text.ts";
@@ -93,28 +93,30 @@ function readInput(input: unknown): { id: string; text: string[] } {
   }
   const id = isPlainRecord(copy) ? copy.id : undefined;
   const text = isPlainRecord(copy) ? copy.text : undefined;
+  const columns = readList(text);
   if (
     typeof id !== "string" ||
     id === "" ||
-    !Array.isArray(text) ||
-    text.length === 0 ||
-    !text.every((column): column is string => typeof column === "string")
+    columns === null ||
+    columns.length === 0 ||
+    !columns.every((column): column is string => typeof column === "string")
   ) {
     throw new Error("createMemoryStore: the input must name an id column and one or more text columns");
   }
-  return { id, text };
+  return { id, text: columns };
 }
 
 function prepare(
   records: readonly unknown[],
   input: { id: string; text: readonly string[] },
 ): { id: string; values: Record<string, string> }[] {
-  let count: number;
+  let count: number | null;
   try {
-    count = records.length;
+    count = Array.isArray(records) ? readLength(records) : null;
   } catch {
-    throw new Error("createMemoryStore: the records cannot be read");
+    count = null;
   }
+  if (count === null) throw new Error("createMemoryStore: the records cannot be read");
   const problems: string[] = [];
   const firstRow = new Map<string, number>();
   const prepared: { id: string; values: Record<string, string> }[] = [];

@@ -1,6 +1,6 @@
 import type { AgentFunction, AgentFunctionInfo } from "graphai";
 import type { ClaimedRow, ClaimRequest } from "../store.ts";
-import { AUTHOR, LICENSE, REPOSITORY, isArray, isRecord } from "./guards.ts";
+import { AUTHOR, LICENSE, REPOSITORY, isRecord, readList } from "./guards.ts";
 import { storeFrom } from "./store-config.ts";
 
 export type Claimed = { rows: ClaimedRow[]; errors: number };
@@ -22,17 +22,19 @@ export async function claimRows(config: unknown, request: ClaimRequest): Promise
 }
 
 function readRows(found: unknown, batch: number): ClaimedRow[] | null {
-  if (!isArray(found) || found.length > batch) return null;
+  const items = readList(found, batch);
+  if (items === null) return null;
   const rows: ClaimedRow[] = [];
   const ids = new Set<string>();
-  for (const item of found) {
+  for (const item of items) {
     if (!isRecord(item)) return null;
     const { id, attempt, text, spans, fingerprint } = item;
     if (!isFilled(id) || !isFilled(attempt) || !isFilled(fingerprint) || typeof text !== "string") return null;
-    if (ids.has(id) || !isArray(spans)) return null;
+    const spanItems = readList(spans);
+    if (ids.has(id) || spanItems === null) return null;
     ids.add(id);
     const copied: { start: number; end: number }[] = [];
-    for (const span of spans) {
+    for (const span of spanItems) {
       if (!isRecord(span)) return null;
       const { start, end } = span;
       if (!isIndex(start) || !isIndex(end) || start > end || end > text.length) return null;

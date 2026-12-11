@@ -255,6 +255,14 @@ describe("the entry", () => {
       expect(store.writes.map(({ outcome }) => outcome.versions)).toEqual(Array(9).fill({ graphai: "2.0.0" }));
     });
 
+    it("records a version named __proto__ as a version", async () => {
+      const store = recording(await memory());
+      const versions: unknown = JSON.parse('{"__proto__":"1.0"}');
+      await runUnchecked(DEFINITION, settingsWith(), { agents: { openAIAgent: mockSend() }, store, versions });
+      const kept = store.writes.map(({ outcome }) => Object.entries(outcome.versions));
+      expect(kept).toEqual(Array(9).fill([["__proto__", "1.0"]]));
+    });
+
     it("reads the store's functions and the agent once, while checking, and uses that copy", async () => {
       const inner = await memory();
       const send = mockSend();

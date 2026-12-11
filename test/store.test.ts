@@ -186,6 +186,19 @@ describe("createMemoryStore", () => {
       return value;
     },
   });
+  const ODD_LENGTH = new Proxy<unknown[]>([], {
+    get: (target, key) => {
+      if (key === "length") {
+        return {
+          valueOf: () => {
+            throw new Error(SECRET);
+          },
+        };
+      }
+      const value: unknown = Reflect.get(target, key);
+      return value;
+    },
+  });
   const THROWING = new Proxy(
     { id: "a", review: "b" },
     {
@@ -214,6 +227,7 @@ describe("createMemoryStore", () => {
     ["a row that throws when read", [THROWING], "row 1 cannot be read"],
     ["a list whose row is a getter", THROWING_ROW, "row 1 cannot be read"],
     ["a list whose length throws", THROWING_LENGTH, "the records cannot be read"],
+    ["a list whose length is not a number", ODD_LENGTH, "the records cannot be read"],
   ])("refuses %s, naming the row and not its values", async (_what, records, message) => {
     const error = await createMemoryStore(records, INPUT).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);
@@ -252,6 +266,7 @@ describe("createMemoryStore", () => {
       "createMemoryStore: the input cannot be read",
     ],
     ["an input with no text columns", { id: "id", text: [] }, "createMemoryStore: the input must name"],
+    ["text columns with a hole", { id: "id", text: Array<string>(1) }, "createMemoryStore: the input must name"],
     ["an input in a Map", new Map([["id", "id"]]), "createMemoryStore: the input must name"],
   ])("refuses %s with a fixed message", async (_what, input, message) => {
     const made: unknown = Reflect.apply(createMemoryStore, undefined, [[{ id: "a", review: "b" }], input]);

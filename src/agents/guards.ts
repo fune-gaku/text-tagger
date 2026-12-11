@@ -9,6 +9,31 @@ export function isArray(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
 
+/**
+ * An array's length, if it is a whole number that can index it. Read once: a proxy can answer
+ * anything, an object whose conversion to a number throws among others.
+ */
+export function readLength(value: readonly unknown[]): number | null {
+  const length: unknown = value.length;
+  return typeof length === "number" && Number.isSafeInteger(length) && length >= 0 ? length : null;
+}
+
+/**
+ * The items of an array of at most max items, read once each by index up to its length: no
+ * iterator runs (an array can carry its own), and a hole reads as undefined. null for anything else.
+ */
+export function readList(value: unknown, max: number = Number.MAX_SAFE_INTEGER): unknown[] | null {
+  if (!Array.isArray(value)) return null;
+  const length = readLength(value);
+  if (length === null || length > max) return null;
+  const items: unknown[] = [];
+  for (let index = 0; index < length; index += 1) {
+    const item: unknown = value[index];
+    items.push(item);
+  }
+  return items;
+}
+
 /** A plain object: not a Map, a Date or another class's instance, whose entries are not its keys. */
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!isRecord(value)) return false;

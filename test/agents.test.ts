@@ -344,6 +344,24 @@ describe("storeClaimAgent", () => {
     await expect(claimed).rejects.toThrow(/^storeClaimAgent: axis, key, batch, rejudge and maxAttempts are required$/);
   });
 
+  it("reads the rows by index up to their length, not with the array's own iterator", async () => {
+    const rows = [ROW];
+    Object.defineProperty(rows, Symbol.iterator, {
+      value: function* () {
+        yield ROW;
+        yield { ...ROW, id: "r9" };
+      },
+    });
+    await expect(claimWith(() => Promise.resolve(rows))).resolves.toEqual({ rows: [ROW], errors: 0 });
+  });
+
+  it("counts spans with a hole as one error", async () => {
+    await expect(claimWith(() => Promise.resolve([{ ...ROW, spans: Array<unknown>(1) }]))).resolves.toEqual({
+      rows: [],
+      errors: 1,
+    });
+  });
+
   it("counts a store whose claim throws when read as one error", async () => {
     const store = Object.defineProperty({ write: () => "written" }, "claim", {
       enumerable: true,
@@ -488,6 +506,18 @@ describe("storeWriteAgent", () => {
     const tally = await writeRow({ store }, { ...inputs, judged: SUCCESS });
     expect(tally).toMatchObject({ claimed: 1, unrecorded: 1, succeeded: 0 });
     expect(writes).toEqual([]);
+  });
+
+  it("keeps a version named __proto__ as a version", async () => {
+    const { store, writes } = recorder();
+    const versions: unknown = JSON.parse('{"__proto__":"1.0","a":"2"}');
+    await writeRow({ store }, { ...TARGET, versions, judged: SUCCESS });
+    const kept = writes[0]?.[1].versions;
+    expect(kept !== undefined && Object.hasOwn(kept, "__proto__")).toBe(true);
+    expect(Object.entries(kept ?? {})).toEqual([
+      ["__proto__", "1.0"],
+      ["a", "2"],
+    ]);
   });
 
   it("counts a missing store as unrecorded", async () => {

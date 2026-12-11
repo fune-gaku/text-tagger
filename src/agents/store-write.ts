@@ -6,9 +6,9 @@ import {
   LICENSE,
   REPOSITORY,
   VIOLATION_KINDS,
-  isArray,
   isPlainRecord,
   isRecord,
+  readList,
   type Violation,
 } from "./guards.ts";
 import { storeFrom } from "./store-config.ts";
@@ -70,14 +70,16 @@ function isWhole(value: unknown): value is number {
 }
 
 function readTags(value: unknown): Tag[] | null {
-  if (!isArray(value)) return null;
+  const items = readList(value);
+  if (items === null) return null;
   const tags: Tag[] = [];
-  for (const tag of value) {
+  for (const tag of items) {
     if (!isRecord(tag)) return null;
     const { name, quotes: given } = tag;
-    if (typeof name !== "string" || !isArray(given)) return null;
+    const spans = readList(given);
+    if (typeof name !== "string" || spans === null) return null;
     const quotes: { start: number; end: number }[] = [];
-    for (const span of given) {
+    for (const span of spans) {
       if (!isRecord(span)) return null;
       const { start, end } = span;
       if (!isWhole(start) || !isWhole(end) || start > end) return null;
@@ -89,9 +91,10 @@ function readTags(value: unknown): Tag[] | null {
 }
 
 function readViolations(value: unknown): Violation[] | null {
-  if (!isArray(value)) return null;
+  const items = readList(value);
+  if (items === null) return null;
   const violations: Violation[] = [];
-  for (const item of value) {
+  for (const item of items) {
     if (!isRecord(item)) return null;
     const { kind, count } = item;
     // Only the known kinds: a free string here would reach the store's records.
@@ -118,18 +121,13 @@ function readTarget(inputs: Record<string, unknown>): {
   ) {
     return null;
   }
-  const strings: Record<string, string> = {};
-  for (const [name, value] of Object.entries(versions)) {
-    if (typeof value !== "string") return null;
-    strings[name] = value;
-  }
+  const entries = Object.entries(versions);
+  if (!entries.every((entry): entry is [string, string] => typeof entry[1] === "string")) return null;
+  // fromEntries defines each key as its own property; an assignment would treat __proto__ as the prototype.
+  const strings: Record<string, string> = Object.fromEntries(entries);
   return { target: { axis, id, attempt }, key, fingerprint, versions: strings };
 }
 
-/**
- * Builds the outcome, hands it to the store and counts what happened. It never throws: a store
- * that throws or answers something else is unrecorded, and so is a malformed input.
- */
 /**
  * The target and the outcome, or nulls. A getter or a proxy in the inputs can throw, with a
  * message that may quote the text: that row is unrecorded, like any other input that cannot be used.
@@ -146,6 +144,15 @@ function readRow(inputs: Record<string, unknown>): {
   }
 }
 
+/**
+ * Builds the outcome, hands it to the store and counts what happened. It never throws: a store
+ * that throws or answers something else is unrecorded, and so is a malformed input.
+ *
+ * What reaches the store is built anew from checked values: no exception, message or error object,
+ * only known violation kinds and error class names. The tag names are written as given. In
+ * runTagging they are the axis's choices, as the answer check allows nothing else; a caller that
+ * uses this agent in a graph of its own is the one who checks them.
+ */
 export async function writeRow(config: unknown, inputs: Record<string, unknown>): Promise<Tally> {
   const { read, outcome } = readRow(inputs);
   const tally: Tally = {
