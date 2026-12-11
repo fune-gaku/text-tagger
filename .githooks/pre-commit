@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stop secrets (API keys, tokens) before they are committed. Formatting is checked by
+# npm run verify and CI.
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks is not installed: install it (brew install gitleaks), then commit again." >&2
+  exit 1
+fi
+
+if ! gitleaks git --staged --redact --verbose; then
+  echo "Commit stopped: gitleaks found a secret." >&2
+  exit 1
+fi

@@ -1,0 +1,42 @@
+<!-- これが正本です。英語版（development.md）はこの訳なので、先にこちらを直してから訳します。 -->
+
+# 開発の手順
+
+[English](development.md) · **日本語**
+
+## 必要なもの
+
+- Node 24（`.nvmrc`）。`scripts/` の TypeScript を Node がそのまま動かすため、開発には 24 以上が要ります。配るパッケージは Node 22.13 以上で動きます
+- gitleaks（`brew install gitleaks`）。コミットの前に秘密の値を探します
+- レビューに使う CLI（Codex CLI か Claude Code）
+
+## はじめに
+
+```sh
+npm install
+```
+
+`npm install` が `core.hooksPath` を `.githooks` に向けます。これで、コミットの前に gitleaks が動きます。ほかの場所（グローバルなど）で `core.hooksPath` が設定済みなら変えずに知らせます。書式は `npm run verify` と CI で確かめます。
+
+## 変更のあとに回すもの
+
+```sh
+npm run verify
+```
+
+書式・lint・型・Vitest（`test/`）を確かめ、ビルドしてから、できたパッケージを `node --test`（`test-node/`）で確かめます。CI（`.github/workflows/ci.yml`）も同じものを回します。
+
+## レビュー
+
+計画も PR も、実装したツールとは別のツールがレビューします（Claude Code が実装したら Codex、Codex が実装したら Claude Code）。`scripts/agent-review.ts` が、レビューする側を資料のフォルダだけを読める状態（読み取りのみ・ネットワークなし・秘密のパスは拒否）で起動し、レビューの前後で資料・起動スクリプト・作業ツリーの SHA が変わっていないことを確かめます。
+
+1. リポの外に資料のフォルダを作ります。計画か差分、関係するファイル、`request.md` を入れます。`request.md` には依頼の文（何を、どの観点で見てほしいか、最後の行に書いてほしい判定）を書き、その中に `Review SHA = <対象のコミットの SHA>` の行を 1 つだけ含めます。リポの指示ファイル（`AGENTS.md` など）を入れるときは `source/` の下に置きます。`source/` は対象の SHA から `git archive` で作り、前の巡の写しを使い回しません
+2. 資料には、架空のデータと公開してよいものだけを入れます。レビューする側に渡るためです
+3. 準備して、起動します:
+
+```sh
+node scripts/agent-review.ts prepare --repo . --materials <資料> --baseline <資料の外の baseline.json> --agent codex --mode pr --sha <SHA>
+node scripts/agent-review.ts run     --repo . --materials <資料> --baseline <同じ baseline.json> --agent codex --mode pr --sha <SHA> --attempt <資料の外の出力の接頭辞>
+```
+
+レビューの最後の行が判定です（`CODEX VERDICT: LGTM` など。計画は `CODEX PLAN VERDICT: APPROVE`）。指摘を直したら、新しい SHA でやり直します。
