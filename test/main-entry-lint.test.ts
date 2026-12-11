@@ -42,6 +42,10 @@ describe("main entry lint", () => {
     expect(await rules("src/probe.ts", code)).toContain(rule);
   });
 
+  it.each(PROBES)("stops %j in a folder under src/ with %s", async (code, rule) => {
+    expect(await rules("src/agents/probe.ts", code)).toContain(rule);
+  });
+
   it.each(PROBES)("lets %j through in src/cli/ (not %s)", async (code, rule) => {
     expect(await rules("src/cli/probe.ts", code)).not.toContain(rule);
   });

@@ -26,6 +26,8 @@ npm run verify
 
 It checks formatting, lint, types and Vitest (`test/`), then builds and checks the built package with `node --test` (`test-node/`). CI (`.github/workflows/ci.yml`) runs the same.
 
+After editing `prompt.yaml` or `check.yaml` in `src/graphs/`, rewrite `src/graphs/generated.ts` with `npm run embed`. The main entry reads no files, so it carries the graphs as strings. A test in `npm run verify` catches a missed rewrite. When you change how answers are checked or how quotes are matched, raise `checkVersion` (the version value in `check.yaml`).
+
 ## Review
 
 Plans and pull requests are reviewed by a different tool than the one that implemented them (Codex when Claude Code implemented, Claude Code when Codex did). `scripts/agent-review.ts` starts the reviewer so that it can read only the material folder (read-only, no network, secret paths refused), and checks that the material, the launcher and the checkout's SHA did not change during the review.
