@@ -40,7 +40,7 @@ export function needsJudging(
   if (rejudge === "all") return true;
   const failures = entry?.failures;
   if (failures !== undefined && failures.key === key && failures.fingerprint === fingerprint) {
-    return failures.count < maxAttempts;
+    return !isExhausted(entry, key, fingerprint, maxAttempts);
   }
   return entry?.result?.fingerprint !== fingerprint;
 }

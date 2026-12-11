@@ -11,14 +11,13 @@ export type Claimed = { rows: ClaimedRow[]; errors: number };
  * axis), so a broken span never reaches the quote check. The rows are copied, field by field.
  */
 export async function claimRows(store: CalledStore, request: ClaimRequest): Promise<Claimed> {
-  let found: unknown;
   try {
-    found = await store.claim(request);
+    // Reading the rows is inside too: a getter on what the store returned may throw.
+    const rows = readRows(await store.claim(request), request.batch);
+    return rows === null ? { rows: [], errors: 1 } : { rows, errors: 0 };
   } catch {
     return { rows: [], errors: 1 };
   }
-  const rows = readRows(found, request.batch);
-  return rows === null ? { rows: [], errors: 1 } : { rows, errors: 0 };
 }
 
 function readRows(found: unknown, batch: number): ClaimedRow[] | null {

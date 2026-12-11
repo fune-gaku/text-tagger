@@ -17,8 +17,9 @@ export type MemoryStore = Store & {
 type Row = Omit<ClaimedRow, "attempt">;
 
 /**
- * Builds the store from records (one object per row) and the settings' input: the id column and
- * the text columns. A record that lacks a column or repeats an id throws, naming row numbers only.
+ * Builds the store from records (one plain object per row) and the settings' input: the id column
+ * and the text columns. Only data properties are read, so no getter runs. A record that lacks a
+ * column, repeats an id or cannot be read throws, naming row numbers only.
  */
 export async function createMemoryStore(
   records: readonly unknown[],
@@ -94,8 +95,16 @@ function prepare(
       problems.push(`row ${row} is not an object`);
       return;
     }
-    const id = own(record, input.id);
-    const pairs = input.text.map((column) => [column, own(record, column)] as const);
+    let id: unknown;
+    let pairs: (readonly [string, unknown])[];
+    try {
+      id = own(record, input.id);
+      pairs = input.text.map((column) => [column, own(record, column)] as const);
+    } catch {
+      // A proxy, for one, can throw on any read; its message may quote the text.
+      problems.push(`row ${row} cannot be read`);
+      return;
+    }
     let ok = true;
     if (typeof id !== "string" || id === "") {
       problems.push(`row ${row} has no id`);
@@ -123,8 +132,10 @@ function prepare(
   return prepared;
 }
 
+/** An own data property's value; undefined for a missing key or a getter, which is not run. */
 function own(record: Record<string, unknown>, key: string): unknown {
-  return Object.hasOwn(record, key) ? record[key] : undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(record, key);
+  return descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined;
 }
 
 function copyEntry(entry: Entry): Entry {

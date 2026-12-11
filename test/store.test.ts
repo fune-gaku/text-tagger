@@ -167,6 +167,20 @@ describe("createMemoryStore", () => {
   const INPUT = { id: "id", text: ["review"] };
   const SECRET = "SECRET03bdprivatevalue";
   const INHERITED: unknown = Object.create({ id: SECRET, review: SECRET });
+  const GETTER = Object.defineProperty({ id: "a" }, "review", {
+    enumerable: true,
+    get: () => {
+      throw new Error(SECRET);
+    },
+  });
+  const THROWING = new Proxy(
+    { id: "a", review: "b" },
+    {
+      getOwnPropertyDescriptor: () => {
+        throw new Error(SECRET);
+      },
+    },
+  );
 
   it.each([
     ["a row that is not an object", [SECRET], "row 1 is not an object"],
@@ -183,6 +197,8 @@ describe("createMemoryStore", () => {
     ],
     ["a row without the text column", [{ id: "a", text: SECRET }], "row 1 lacks a text column"],
     ["an id only the prototype has", [INHERITED], "row 1 has no id"],
+    ["a text column that is a getter", [GETTER], "row 1 lacks a text column"],
+    ["a row that throws when read", [THROWING], "row 1 cannot be read"],
   ])("refuses %s, naming the row and not its values", async (_what, records, message) => {
     const error = await createMemoryStore(records, INPUT).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);

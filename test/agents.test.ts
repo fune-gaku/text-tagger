@@ -303,6 +303,17 @@ describe("storeClaimAgent", () => {
     ["an exception", () => Promise.reject(new Error("down"))],
     ["the same id twice", () => Promise.resolve([ROW, { ...ROW, attempt: "2" }])],
     [
+      "a row whose text throws when read",
+      () =>
+        Promise.resolve([
+          Object.defineProperty({ ...ROW }, "text", {
+            get: () => {
+              throw new Error("the text");
+            },
+          }),
+        ]),
+    ],
+    [
       "a store that throws before it returns",
       () => {
         throw new Error("down");
