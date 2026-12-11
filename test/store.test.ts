@@ -222,6 +222,44 @@ describe("createMemoryStore", () => {
     expect(text).not.toContain(SECRET);
   });
 
+  it("reads the input once, and checks and assembles the rows with the same columns", async () => {
+    let reads = 0;
+    const input = Object.defineProperty({ id: "id", text: ["unused"] }, "text", {
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        if (reads > 1) throw new Error(SECRET);
+        return ["review"];
+      },
+    });
+    const store = await createMemoryStore([{ id: "a", review: "The cake." }], input);
+    const claimed = await store.claim({ axis: "topic", key: "k", batch: 5, rejudge: "new", maxAttempts: 3 });
+    expect(claimed.map((row) => row.text)).toEqual(["review: The cake."]);
+    expect(reads).toBe(1);
+  });
+
+  it.each([
+    [
+      "an input that throws when read",
+      new Proxy(
+        {},
+        {
+          ownKeys: () => {
+            throw new Error(SECRET);
+          },
+        },
+      ),
+      "createMemoryStore: the input cannot be read",
+    ],
+    ["an input with no text columns", { id: "id", text: [] }, "createMemoryStore: the input must name"],
+    ["an input in a Map", new Map([["id", "id"]]), "createMemoryStore: the input must name"],
+  ])("refuses %s with a fixed message", async (_what, input, message) => {
+    const made: unknown = Reflect.apply(createMemoryStore, undefined, [[{ id: "a", review: "b" }], input]);
+    const error = await Promise.resolve(made).catch((caught: unknown) => caught);
+    expect(error instanceof Error ? error.message : "").toContain(message);
+    expect(error instanceof Error ? error.message : "").not.toContain(SECRET);
+  });
+
   it("lists every problem at once", async () => {
     const error = await createMemoryStore([{ review: "a" }, 1], INPUT).catch((caught: unknown) => caught);
     expect(error instanceof Error ? error.message : "").toBe(

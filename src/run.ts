@@ -19,7 +19,7 @@ import { parse } from "yaml";
 import { answerCheckAgent } from "./agents/answer-check.ts";
 import { countAgent } from "./agents/count.ts";
 import { errorKind } from "./agents/error-kind.ts";
-import { isRecord } from "./agents/guards.ts";
+import { isPlainRecord, isRecord } from "./agents/guards.ts";
 import { renderAgent } from "./agents/render.ts";
 import { sha256Agent } from "./agents/sha256.ts";
 import { storeClaimAgent } from "./agents/store-claim.ts";
@@ -243,7 +243,7 @@ function sendInfo(agent: AgentFunctionInfo["agent"]): AgentFunctionInfo {
 }
 
 function isStrings(value: unknown): value is Record<string, string> {
-  return isRecord(value) && Object.values(value).every((item) => typeof item === "string");
+  return isPlainRecord(value) && Object.values(value).every((item) => typeof item === "string");
 }
 
 function agentsFor(send: AgentFunctionInfo): AgentFunctionInfoDictionary {

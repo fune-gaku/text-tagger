@@ -1,7 +1,16 @@
 import type { AgentFunction, AgentFunctionInfo } from "graphai";
 import type { Outcome, WriteTarget } from "../store.ts";
 import { errorKind } from "./error-kind.ts";
-import { AUTHOR, LICENSE, REPOSITORY, isArray, isRecord, type Violation } from "./guards.ts";
+import {
+  AUTHOR,
+  LICENSE,
+  REPOSITORY,
+  VIOLATION_KINDS,
+  isArray,
+  isPlainRecord,
+  isRecord,
+  type Violation,
+} from "./guards.ts";
 import { storeFrom } from "./store-config.ts";
 import type { Tag } from "./substring.ts";
 
@@ -52,7 +61,12 @@ export function outcomeOf(
 }
 
 function tokens(value: unknown): number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
+  return isWhole(value) ? value : 0;
+}
+
+/** A whole number, 0 or more. */
+function isWhole(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
 function readTags(value: unknown): Tag[] | null {
@@ -66,7 +80,7 @@ function readTags(value: unknown): Tag[] | null {
     for (const span of given) {
       if (!isRecord(span)) return null;
       const { start, end } = span;
-      if (typeof start !== "number" || typeof end !== "number") return null;
+      if (!isWhole(start) || !isWhole(end) || start > end) return null;
       quotes.push({ start, end });
     }
     tags.push({ name, quotes });
@@ -80,7 +94,8 @@ function readViolations(value: unknown): Violation[] | null {
   for (const item of value) {
     if (!isRecord(item)) return null;
     const { kind, count } = item;
-    if (typeof kind !== "string" || typeof count !== "number") return null;
+    // Only the known kinds: a free string here would reach the store's records.
+    if (typeof kind !== "string" || !VIOLATION_KINDS.includes(kind) || !isWhole(count) || count === 0) return null;
     violations.push({ kind, count });
   }
   return violations;
@@ -99,7 +114,7 @@ function readTarget(inputs: Record<string, unknown>): {
     typeof attempt !== "string" ||
     typeof key !== "string" ||
     typeof fingerprint !== "string" ||
-    !isRecord(versions)
+    !isPlainRecord(versions)
   ) {
     return null;
   }

@@ -416,6 +416,33 @@ describe("storeWriteAgent", () => {
     expect(JSON.stringify(outcome)).not.toContain("SECRET");
   });
 
+  it.each(["parse", "shape", "choice", "quote", "error"])("keeps a failure of the known kind %s", (kind) => {
+    const outcome = outcomeOf({ result: { ok: false, violations: [{ kind, count: 2 }] } }, ROW);
+    expect(outcome).toMatchObject({ kind: "failure", violations: [{ kind, count: 2 }] });
+  });
+
+  it.each([
+    ["a kind it does not know", [{ kind: "SECRET from the text", count: 1 }]],
+    ["a count of 0", [{ kind: "choice", count: 0 }]],
+    ["a count that is not whole", [{ kind: "choice", count: 1.5 }]],
+    ["a count that is NaN", [{ kind: "choice", count: Number.NaN }]],
+    ["a negative count", [{ kind: "choice", count: -1 }]],
+  ])("writes %s as an error, not as given", (_what, violations) => {
+    const outcome = outcomeOf({ result: { ok: false, violations } }, ROW);
+    expect(outcome).toMatchObject({ kind: "failure", violations: [{ kind: "error", count: 1 }] });
+    expect(JSON.stringify(outcome)).not.toContain("SECRET");
+  });
+
+  it.each([
+    ["a span that is not whole", { start: 0.5, end: 2 }],
+    ["a negative span", { start: -1, end: 2 }],
+    ["a span that ends before it starts", { start: 3, end: 2 }],
+  ])("writes tags with %s as an error", (_what, span) => {
+    const tags = [{ name: "Food", quotes: [span] }];
+    const outcome = outcomeOf({ result: { ...SUCCESS.result, tags } }, ROW);
+    expect(outcome).toMatchObject({ kind: "failure", violations: [{ kind: "error", count: 1 }] });
+  });
+
   it.each([-1, 1.5, "5", null])("counts tokens of %s as 0", (tokens) => {
     const outcome = outcomeOf({ result: { ...SUCCESS.result, inputTokens: tokens, outputTokens: tokens } }, ROW);
     expect([outcome.inputTokens, outcome.outputTokens]).toEqual([0, 0]);
@@ -455,6 +482,7 @@ describe("storeWriteAgent", () => {
     ["no attempt", { ...TARGET, attempt: undefined }],
     ["a version that is not a string", { ...TARGET, versions: { a: 1 } }],
     ["no versions", { ...TARGET, versions: null }],
+    ["versions in a Map", { ...TARGET, versions: new Map([["a", "1"]]) }],
   ])("counts %s as unrecorded without calling the store", async (_what, inputs) => {
     const { store, writes } = recorder();
     const tally = await writeRow({ store }, { ...inputs, judged: SUCCESS });

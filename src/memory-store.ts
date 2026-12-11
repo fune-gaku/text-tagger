@@ -1,6 +1,6 @@
 // A store that keeps everything in memory: for tests, for trying the package from code, and as a
 // model for writing a store of your own. It follows the rules in rules.ts.
-import { isRecord } from "./agents/guards.ts";
+import { isPlainRecord, isRecord } from "./agents/guards.ts";
 import { type Entry, isExhausted, needsJudging, openAttempt, recordOutcome } from "./rules.ts";
 import type { ClaimedRow, Store } from "./store.ts";
 import { assembleText, fingerprint } from "./text.ts";
@@ -25,9 +25,10 @@ export async function createMemoryStore(
   records: readonly unknown[],
   input: { id: string; text: readonly string[] },
 ): Promise<MemoryStore> {
+  const columns = readInput(input);
   const rows = await Promise.all(
-    prepare(records, input).map(async ({ id, values }): Promise<Row> => {
-      const { text, spans } = assembleText(values, input.text);
+    prepare(records, columns).map(async ({ id, values }): Promise<Row> => {
+      const { text, spans } = assembleText(values, columns.text);
       return { id, text, spans, fingerprint: await fingerprint(text) };
     }),
   );
@@ -80,6 +81,28 @@ export async function createMemoryStore(
       );
     },
   };
+}
+
+/** One plain copy of the input, read once, so the rows are checked and assembled with the same columns. */
+function readInput(input: unknown): { id: string; text: string[] } {
+  let copy: unknown;
+  try {
+    copy = structuredClone(input);
+  } catch {
+    throw new Error("createMemoryStore: the input cannot be read");
+  }
+  const id = isPlainRecord(copy) ? copy.id : undefined;
+  const text = isPlainRecord(copy) ? copy.text : undefined;
+  if (
+    typeof id !== "string" ||
+    id === "" ||
+    !Array.isArray(text) ||
+    text.length === 0 ||
+    !text.every((column): column is string => typeof column === "string")
+  ) {
+    throw new Error("createMemoryStore: the input must name an id column and one or more text columns");
+  }
+  return { id, text };
 }
 
 function prepare(

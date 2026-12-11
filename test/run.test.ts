@@ -51,6 +51,20 @@ describe("the entry", () => {
   const ok: Build = (store, send) => [DEFINITION, settingsWith(), { agents: { openAIAgent: send }, store }];
   const CASES: [string, Build, string][] = [
     [
+      "versions in a Map",
+      (store, send) => [
+        DEFINITION,
+        settingsWith(),
+        { agents: { openAIAgent: send }, store, versions: new Map([["graphai", "2.0.0"]]) },
+      ],
+      "/versions",
+    ],
+    [
+      "versions in a Date",
+      (store, send) => [DEFINITION, settingsWith(), { agents: { openAIAgent: send }, store, versions: new Date(0) }],
+      "/versions",
+    ],
+    [
       "a broken definition",
       (store, send) => [{ ...DEFINITION, format: 2 }, settingsWith(), { agents: { openAIAgent: send }, store }],
       "/format",

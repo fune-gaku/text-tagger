@@ -9,7 +9,17 @@ export function isArray(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
 
+/** A plain object: not a Map, a Date or another class's instance, whose entries are not its keys. */
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
 export type Violation = { kind: string; count: number };
+
+/** Every kind of violation the box writes: the answer check, the quote check and a failed call. */
+export const VIOLATION_KINDS: readonly string[] = ["parse", "shape", "choice", "quote", "error"];
 
 /** Counts kinds in the order they first appear. */
 export function countKinds(kinds: readonly string[]): Violation[] {
