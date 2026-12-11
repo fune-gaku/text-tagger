@@ -3,7 +3,7 @@
 // made up (tagging-fixtures.ts); test/openai-agent.test.ts runs the real openAIAgent.
 import { GraphAI, GraphAILogger } from "graphai";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TaggingError, runTagging, type ClaimedRow, type Store } from "../src/index.ts";
+import { TaggingError, runTagging, type ClaimedRow, type Outcome, type Store, type WriteTarget } from "../src/index.ts";
 import { TOPIC_AXIS } from "./fixtures.ts";
 import {
   COUNT_KEYS,
@@ -196,6 +196,28 @@ describe("the entry", () => {
       expect(tagging?.cause).toBeUndefined();
       expect(store.claim).not.toHaveBeenCalled();
       expect(send.calls).toHaveLength(0);
+    });
+
+    it("reads the store's functions and the agent once, while checking, and uses that copy", async () => {
+      const inner = await memory();
+      const send = mockSend();
+      const reads = { claim: 0, agent: 0 };
+      function once<T>(name: keyof typeof reads, value: T): () => T {
+        return () => {
+          reads[name] += 1;
+          if (reads[name] > 1) throw new Error(SECRET);
+          return value;
+        };
+      }
+      const store = Object.defineProperty(
+        { write: (target: WriteTarget, outcome: Outcome) => inner.write(target, outcome) },
+        "claim",
+        { enumerable: true, get: once("claim", (request: Parameters<Store["claim"]>[0]) => inner.claim(request)) },
+      );
+      const agent = Object.defineProperty({ ...send }, "agent", { enumerable: true, get: once("agent", send.agent) });
+      const summary = await runUnchecked(DEFINITION, settingsWith(), { agents: { openAIAgent: agent }, store });
+      expect(summary).toMatchObject({ totals: { claimed: 9, succeeded: 9, claimErrors: 0 } });
+      expect(reads).toEqual({ claim: 1, agent: 1 });
     });
   });
 
@@ -617,5 +639,14 @@ describe("the text stays out of logs and records", () => {
     expect(error instanceof TaggingError ? `${error.message} ${String(error.stack)}` : "").not.toContain(SECRET);
     expect(error instanceof TaggingError ? error.cause : "cause").toBeUndefined();
     expect(read()).not.toContain(SECRET);
+  });
+
+  it("throws the same fixed message when building the graph throws", async () => {
+    vi.spyOn(GraphAI.prototype, "injectValue").mockImplementation(() => {
+      throw new Error(SECRET);
+    });
+    const error = await caught(pass(mockSend(), await memory(records), settingsWith(), {}, ONE_AXIS));
+    expect(error instanceof TaggingError ? error.message : "").toBe("the graph stopped (Error)");
+    expect(error instanceof TaggingError ? error.cause : "cause").toBeUndefined();
   });
 });

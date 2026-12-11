@@ -23,6 +23,7 @@ import { isRecord } from "./agents/guards.ts";
 import { renderAgent } from "./agents/render.ts";
 import { sha256Agent } from "./agents/sha256.ts";
 import { storeClaimAgent } from "./agents/store-claim.ts";
+import { type CalledStore, snapshotStore } from "./agents/store-config.ts";
 import { storeWriteAgent } from "./agents/store-write.ts";
 import { substringAgent } from "./agents/substring.ts";
 import { checkDefinition, checkSettings, type Definition, type Issue, type Settings } from "./definition.ts";
@@ -103,26 +104,27 @@ export async function runTagging(
 ): Promise<TaggingSummary> {
   const checked = checkInputs(definition, settings, options);
   GraphAILogger.setLogger(() => undefined);
-  const graph = new GraphAI(
-    {
-      ...loadGraph(taggingYaml),
-      concurrency: {
-        global: checked.settings.concurrency + OTHER_TASKS,
-        labels: { llm: checked.settings.concurrency },
-      },
-    },
-    agentsFor(checked.send),
-    { config: configFor(checked.store, checked.apiKey), graphLoader: ({ fileName }) => loadNested(fileName) },
-  );
-  graph.injectValue("definition", checked.definition);
-  graph.injectValue("settings", checked.settings);
-  graph.injectValue("checkVersion", checkVersion);
-  graph.injectValue("versions", checked.versions);
   let results: unknown;
   try {
+    const graph = new GraphAI(
+      {
+        ...loadGraph(taggingYaml),
+        concurrency: {
+          global: checked.settings.concurrency + OTHER_TASKS,
+          labels: { llm: checked.settings.concurrency },
+        },
+      },
+      agentsFor(checked.send),
+      { config: configFor(checked.store, checked.apiKey), graphLoader: ({ fileName }) => loadNested(fileName) },
+    );
+    graph.injectValue("definition", checked.definition);
+    graph.injectValue("settings", checked.settings);
+    graph.injectValue("checkVersion", checkVersion);
+    graph.injectValue("versions", checked.versions);
     results = await graph.run();
   } catch (error) {
-    // The error may come from any node and may quote the text: only its kind goes on.
+    // The error may come from building the graph or from any node, and may quote the text: only
+    // its kind goes on.
     throw new TaggingError(`the graph stopped (${errorKind(error)})`);
   }
   return summarize(results, checked.settings.batch);
@@ -132,7 +134,7 @@ type Checked = {
   definition: Definition;
   settings: Settings;
   send: AgentFunctionInfo;
-  store: Store;
+  store: CalledStore;
   apiKey: string | undefined;
   versions: Record<string, string>;
 };
@@ -188,12 +190,14 @@ function readOptions(options: unknown, issues: Issue[]): Omit<Checked, "definiti
   if (!isRecord(agents)) add("/agents", "must be an object");
   else {
     for (const name of Object.keys(agents)) if (name !== "openAIAgent") add(`/agents/${name}`, "is not a known key");
-    const info = agents.openAIAgent;
+    // A copy: GraphAI reads this one, not the caller's object, whose getters run only here.
+    const offered = agents.openAIAgent;
+    const info = isRecord(offered) ? { ...offered } : offered;
     if (isAgentInfo(info)) send = info;
     else add("/agents/openAIAgent", "must be an agent (an object with an agent function)");
   }
-  const store = given.store;
-  if (!isStore(store)) add("/store", "must have claim and write functions");
+  const store = snapshotStore(given.store);
+  if (store === undefined) add("/store", "must have claim and write functions");
   const apiKey = given.apiKey;
   if (apiKey !== undefined && typeof apiKey !== "string") add("/apiKey", "must be a string");
   const versions = given.versions;
@@ -201,7 +205,7 @@ function readOptions(options: unknown, issues: Issue[]): Omit<Checked, "definiti
   if (
     issues.length > before ||
     send === undefined ||
-    !isStore(store) ||
+    store === undefined ||
     (apiKey !== undefined && typeof apiKey !== "string") ||
     (versions !== undefined && !isStrings(versions))
   ) {
@@ -212,10 +216,6 @@ function readOptions(options: unknown, issues: Issue[]): Omit<Checked, "definiti
 
 function isAgentInfo(value: unknown): value is AgentFunctionInfo {
   return isRecord(value) && typeof value.agent === "function";
-}
-
-function isStore(value: unknown): value is Store {
-  return isRecord(value) && typeof value.claim === "function" && typeof value.write === "function";
 }
 
 function isStrings(value: unknown): value is Record<string, string> {
@@ -242,7 +242,7 @@ function agentsFor(send: AgentFunctionInfo): AgentFunctionInfoDictionary {
   };
 }
 
-function configFor(store: Store, apiKey: string | undefined): Record<string, Record<string, unknown>> {
+function configFor(store: CalledStore, apiKey: string | undefined): Record<string, Record<string, unknown>> {
   const send: Record<string, unknown> = { baseURL: OPENAI_BASE_URL };
   if (apiKey !== undefined) send.apiKey = apiKey;
   return { storeClaimAgent: { store }, storeWriteAgent: { store }, openAIAgent: send };

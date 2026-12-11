@@ -327,6 +327,22 @@ describe("storeClaimAgent", () => {
   ])("counts %s as one error with no rows", async (_what, claim) => {
     await expect(claimWith(claim)).resolves.toEqual({ rows: [], errors: 1 });
   });
+
+  it("counts a store whose claim throws when read as one error", async () => {
+    const store = Object.defineProperty({ write: () => "written" }, "claim", {
+      enumerable: true,
+      get: () => {
+        throw new Error("the text");
+      },
+    });
+    const claimed = storeClaimAgent.agent({
+      ...defaultTestContext,
+      params: {},
+      namedInputs: REQUEST,
+      config: { store },
+    });
+    await expect(claimed).resolves.toEqual({ rows: [], errors: 1 });
+  });
 });
 
 describe("storeWriteAgent", () => {

@@ -9,21 +9,28 @@ export type CalledStore = {
 };
 
 export function storeFrom(config: unknown): CalledStore {
-  const store = isRecord(config) ? config.store : undefined;
-  if (isRecord(store)) {
-    const { claim, write } = store;
-    if (typeof claim === "function" && typeof write === "function") {
-      return {
-        async claim(request) {
-          const found: unknown = await Reflect.apply(claim, store, [request]);
-          return found;
-        },
-        async write(target, outcome) {
-          const status: unknown = await Reflect.apply(write, store, [target, outcome]);
-          return status;
-        },
-      };
-    }
-  }
-  throw new Error("store agents: config.store must have claim and write");
+  const store = snapshotStore(isRecord(config) ? config.store : undefined);
+  if (store === undefined) throw new Error("store agents: config.store must have claim and write");
+  return store;
+}
+
+/**
+ * Reads claim and write from a store once and returns a plain object that calls them on it, or
+ * undefined if either is not a function. runTagging hands the agents this copy, so nothing reads
+ * the caller's object again (a getter there runs once, while the input is checked).
+ */
+export function snapshotStore(store: unknown): CalledStore | undefined {
+  if (!isRecord(store)) return undefined;
+  const { claim, write } = store;
+  if (typeof claim !== "function" || typeof write !== "function") return undefined;
+  return {
+    async claim(request) {
+      const found: unknown = await Reflect.apply(claim, store, [request]);
+      return found;
+    },
+    async write(target, outcome) {
+      const status: unknown = await Reflect.apply(write, store, [target, outcome]);
+      return status;
+    },
+  };
 }

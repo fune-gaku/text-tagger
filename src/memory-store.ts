@@ -86,24 +86,36 @@ function prepare(
   records: readonly unknown[],
   input: { id: string; text: readonly string[] },
 ): { id: string; values: Record<string, string> }[] {
+  let count: number;
+  try {
+    count = records.length;
+  } catch {
+    throw new Error("createMemoryStore: the records cannot be read");
+  }
   const problems: string[] = [];
   const firstRow = new Map<string, number>();
   const prepared: { id: string; values: Record<string, string> }[] = [];
-  records.forEach((record, index) => {
+  for (let index = 0; index < count; index += 1) {
     const row = String(index + 1);
+    let record: unknown;
+    let id: unknown;
+    let pairs: (readonly [string, unknown])[] = [];
+    try {
+      // The row and its columns are read once, here. A getter on the list or a proxy can throw,
+      // and its message may quote the text.
+      const read: unknown = records[index];
+      record = read;
+      if (isRecord(read)) {
+        id = own(read, input.id);
+        pairs = input.text.map((column) => [column, own(read, column)] as const);
+      }
+    } catch {
+      problems.push(`row ${row} cannot be read`);
+      continue;
+    }
     if (!isRecord(record)) {
       problems.push(`row ${row} is not an object`);
-      return;
-    }
-    let id: unknown;
-    let pairs: (readonly [string, unknown])[];
-    try {
-      id = own(record, input.id);
-      pairs = input.text.map((column) => [column, own(record, column)] as const);
-    } catch {
-      // A proxy, for one, can throw on any read; its message may quote the text.
-      problems.push(`row ${row} cannot be read`);
-      return;
+      continue;
     }
     let ok = true;
     if (typeof id !== "string" || id === "") {
@@ -127,7 +139,7 @@ function prepare(
       );
       prepared.push({ id, values });
     }
-  });
+  }
   if (problems.length > 0) throw new Error(`createMemoryStore: ${problems.join("; ")}`);
   return prepared;
 }

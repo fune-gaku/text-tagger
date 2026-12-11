@@ -173,6 +173,19 @@ describe("createMemoryStore", () => {
       throw new Error(SECRET);
     },
   });
+  const THROWING_ROW: unknown[] = Object.defineProperty([], 0, {
+    enumerable: true,
+    get: () => {
+      throw new Error(SECRET);
+    },
+  });
+  const THROWING_LENGTH = new Proxy<unknown[]>([], {
+    get: (target, key) => {
+      if (key === "length") throw new Error(SECRET);
+      const value: unknown = Reflect.get(target, key);
+      return value;
+    },
+  });
   const THROWING = new Proxy(
     { id: "a", review: "b" },
     {
@@ -199,6 +212,8 @@ describe("createMemoryStore", () => {
     ["an id only the prototype has", [INHERITED], "row 1 has no id"],
     ["a text column that is a getter", [GETTER], "row 1 lacks a text column"],
     ["a row that throws when read", [THROWING], "row 1 cannot be read"],
+    ["a list whose row is a getter", THROWING_ROW, "row 1 cannot be read"],
+    ["a list whose length throws", THROWING_LENGTH, "the records cannot be read"],
   ])("refuses %s, naming the row and not its values", async (_what, records, message) => {
     const error = await createMemoryStore(records, INPUT).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);

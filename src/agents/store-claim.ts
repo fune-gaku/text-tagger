@@ -1,7 +1,7 @@
 import type { AgentFunction, AgentFunctionInfo } from "graphai";
 import type { ClaimedRow, ClaimRequest } from "../store.ts";
 import { AUTHOR, LICENSE, REPOSITORY, isArray, isRecord } from "./guards.ts";
-import { type CalledStore, storeFrom } from "./store-config.ts";
+import { storeFrom } from "./store-config.ts";
 
 export type Claimed = { rows: ClaimedRow[]; errors: number };
 
@@ -10,8 +10,9 @@ export type Claimed = { rows: ClaimedRow[]; errors: number };
  * rows that are not well formed counts as one error and gives no rows (nothing is sent for the
  * axis), so a broken span never reaches the quote check. The rows are copied, field by field.
  */
-export async function claimRows(store: CalledStore, request: ClaimRequest): Promise<Claimed> {
+export async function claimRows(config: unknown, request: ClaimRequest): Promise<Claimed> {
   try {
+    const store = storeFrom(config);
     // Reading the rows is inside too: a getter on what the store returned may throw.
     const rows = readRows(await store.claim(request), request.batch);
     return rows === null ? { rows: [], errors: 1 } : { rows, errors: 0 };
@@ -73,7 +74,7 @@ const storeClaimAgentFunction: AgentFunction<
   Claimed,
   Record<string, unknown>,
   unknown
-> = async ({ namedInputs, config }) => claimRows(storeFrom(config), claimRequest(namedInputs));
+> = async ({ namedInputs, config }) => claimRows(config, claimRequest(namedInputs));
 
 export const storeClaimAgent: AgentFunctionInfo = {
   name: "storeClaimAgent",
