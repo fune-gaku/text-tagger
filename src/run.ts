@@ -141,9 +141,13 @@ type Checked = {
 
 function checkInputs(definition: unknown, settings: unknown, options: unknown): Checked {
   const issues: Issue[] = [];
-  const definitionChecked = readSafely("definition", issues, () => checkDefinition(definition, "definition"));
+  // The definition and the settings are copied once, as plain data, and only the copies are
+  // checked and used: a getter runs once, here, and cannot change a value after the check.
+  const definitionChecked = readSafely("definition", issues, () =>
+    checkDefinition(structuredClone(definition), "definition"),
+  );
   if (definitionChecked?.ok === false) issues.push(...definitionChecked.issues);
-  const settingsChecked = readSafely("settings", issues, () => checkSettings(settings, "settings"));
+  const settingsChecked = readSafely("settings", issues, () => checkSettings(structuredClone(settings), "settings"));
   if (settingsChecked?.ok === false) issues.push(...settingsChecked.issues);
   else if (settingsChecked?.value.agent === "anthropicAgent") {
     issues.push({
@@ -166,8 +170,9 @@ function checkInputs(definition: unknown, settings: unknown, options: unknown): 
 }
 
 /**
- * Runs read; if it throws (a getter or a proxy in what the caller passed), records that source
- * as one that cannot be read. The exception is dropped: its message may quote the text.
+ * Runs read; if it throws (a getter or a proxy in what the caller passed, or a value that is not
+ * plain data), records that source as one that cannot be read. The exception is dropped: its
+ * message may quote the text.
  */
 function readSafely<T>(source: string, issues: Issue[], read: () => T): T | undefined {
   try {
@@ -190,17 +195,17 @@ function readOptions(options: unknown, issues: Issue[]): Omit<Checked, "definiti
   if (!isRecord(agents)) add("/agents", "must be an object");
   else {
     for (const name of Object.keys(agents)) if (name !== "openAIAgent") add(`/agents/${name}`, "is not a known key");
-    // A copy: GraphAI reads this one, not the caller's object, whose getters run only here.
     const offered = agents.openAIAgent;
-    const info = isRecord(offered) ? { ...offered } : offered;
-    if (isAgentInfo(info)) send = info;
+    const agent = isRecord(offered) ? offered.agent : undefined;
+    if (isAgentFunction(agent)) send = sendInfo(agent);
     else add("/agents/openAIAgent", "must be an agent (an object with an agent function)");
   }
   const store = snapshotStore(given.store);
   if (store === undefined) add("/store", "must have claim and write functions");
   const apiKey = given.apiKey;
   if (apiKey !== undefined && typeof apiKey !== "string") add("/apiKey", "must be a string");
-  const versions = given.versions;
+  const offeredVersions = given.versions;
+  const versions = offeredVersions === undefined ? undefined : structuredClone(offeredVersions);
   if (versions !== undefined && !isStrings(versions)) add("/versions", "must map names to strings");
   if (
     issues.length > before ||
@@ -211,11 +216,30 @@ function readOptions(options: unknown, issues: Issue[]): Omit<Checked, "definiti
   ) {
     return undefined;
   }
-  return { send, store, apiKey, versions: { ...(versions ?? {}) } };
+  return { send, store, apiKey, versions: versions ?? {} };
 }
 
-function isAgentInfo(value: unknown): value is AgentFunctionInfo {
-  return isRecord(value) && typeof value.agent === "function";
+function isAgentFunction(value: unknown): value is AgentFunctionInfo["agent"] {
+  return typeof value === "function";
+}
+
+/**
+ * The send agent as GraphAI sees it: the caller's function and nothing else of what they passed.
+ * GraphAI also reads hasGraphData, inputs and cacheType from an agent's info, and hasGraphData
+ * would make it pass the whole config instead of this agent's part, dropping the fixed baseURL.
+ */
+function sendInfo(agent: AgentFunctionInfo["agent"]): AgentFunctionInfo {
+  return {
+    name: "openAIAgent",
+    agent,
+    mock: agent,
+    samples: [],
+    description: "Sends one request to the model.",
+    category: [],
+    author: "",
+    repository: "",
+    license: "",
+  };
 }
 
 function isStrings(value: unknown): value is Record<string, string> {

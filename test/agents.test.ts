@@ -328,6 +328,22 @@ describe("storeClaimAgent", () => {
     await expect(claimWith(claim)).resolves.toEqual({ rows: [], errors: 1 });
   });
 
+  it("refuses inputs that throw when read with the fixed message, not the exception's", async () => {
+    const inputs = Object.defineProperty({ ...REQUEST }, "key", {
+      enumerable: true,
+      get: () => {
+        throw new Error("the text");
+      },
+    });
+    const claimed = storeClaimAgent.agent({
+      ...defaultTestContext,
+      params: {},
+      namedInputs: inputs,
+      config: { store: { claim: () => Promise.resolve([]), write: () => "written" } },
+    });
+    await expect(claimed).rejects.toThrow(/^storeClaimAgent: axis, key, batch, rejudge and maxAttempts are required$/);
+  });
+
   it("counts a store whose claim throws when read as one error", async () => {
     const store = Object.defineProperty({ write: () => "written" }, "claim", {
       enumerable: true,
@@ -448,6 +464,61 @@ describe("storeWriteAgent", () => {
 
   it("counts a missing store as unrecorded", async () => {
     await expect(writeRow({}, { ...TARGET, judged: SUCCESS })).resolves.toMatchObject({ unrecorded: 1 });
+  });
+
+  it.each([
+    [
+      "judged that throws when read",
+      () =>
+        Object.defineProperty({ ...TARGET }, "judged", {
+          enumerable: true,
+          get: () => {
+            throw new Error("SECRET in the text");
+          },
+        }),
+    ],
+    [
+      "versions that throw when read",
+      () => ({
+        ...TARGET,
+        judged: SUCCESS,
+        versions: new Proxy(
+          {},
+          {
+            ownKeys: () => {
+              throw new Error("SECRET in the text");
+            },
+          },
+        ),
+      }),
+    ],
+    [
+      "a tag whose name changes after it is read",
+      () => {
+        let reads = 0;
+        const tag = Object.defineProperty({ quotes: [] }, "name", {
+          enumerable: true,
+          get: () => {
+            reads += 1;
+            return reads === 1 ? "Food" : 7;
+          },
+        });
+        return { ...TARGET, judged: { result: { ...SUCCESS.result, tags: [tag] } } };
+      },
+    ],
+  ])("does not throw for %s", async (what, build) => {
+    const { store, writes } = recorder();
+    const tally = await writeRow({ store }, build());
+    expect(JSON.stringify(writes)).not.toContain("SECRET");
+    if (what.startsWith("a tag")) {
+      expect(tally).toMatchObject({ claimed: 1, succeeded: 1 });
+      expect(writes.map(([, outcome]) => outcome.kind === "success" && outcome.tags)).toEqual([
+        [{ name: "Food", quotes: [] }],
+      ]);
+    } else {
+      expect(tally).toMatchObject({ claimed: 1, unrecorded: 1, succeeded: 0, inputTokens: 0 });
+      expect(writes).toEqual([]);
+    }
   });
 
   it("is registered under its name with samples", () => {

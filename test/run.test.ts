@@ -198,6 +198,49 @@ describe("the entry", () => {
       expect(send.calls).toHaveLength(0);
     });
 
+    it("refuses a definition that is not plain data", async () => {
+      const store = { claim: vi.fn(), write: vi.fn() };
+      const definition = { ...DEFINITION, note: () => SECRET };
+      const error = await caught(
+        runUnchecked(definition, settingsWith(), { agents: { openAIAgent: mockSend() }, store }),
+      );
+      expect(error instanceof TaggingError ? error.issues : []).toContainEqual({
+        source: "definition",
+        path: "",
+        message: "cannot be read",
+      });
+      expect(store.claim).not.toHaveBeenCalled();
+    });
+
+    it("reads the definition, the settings and the versions once, and uses what it checked", async () => {
+      const inner = await memory();
+      const store = recording(inner);
+      const reads = { axes: 0, model: 0, version: 0 };
+      function flips(name: keyof typeof reads, first: unknown, later: unknown): () => unknown {
+        return () => {
+          reads[name] += 1;
+          return reads[name] === 1 ? first : later;
+        };
+      }
+      const definition = Object.defineProperty({ ...DEFINITION }, "axes", {
+        enumerable: true,
+        get: flips("axes", DEFINITION.axes, []),
+      });
+      const settings = Object.defineProperty(settingsWith(), "model", {
+        enumerable: true,
+        get: flips("model", "a-model", 7),
+      });
+      const versions = Object.defineProperty({}, "graphai", { enumerable: true, get: flips("version", "2.0.0", 2) });
+      const summary = await runUnchecked(definition, settings, {
+        agents: { openAIAgent: mockSend() },
+        store,
+        versions,
+      });
+      expect(summary).toMatchObject({ totals: { claimed: 9, succeeded: 9, unrecorded: 0 } });
+      expect(reads).toEqual({ axes: 1, model: 1, version: 1 });
+      expect(store.writes.map(({ outcome }) => outcome.versions)).toEqual(Array(9).fill({ graphai: "2.0.0" }));
+    });
+
     it("reads the store's functions and the agent once, while checking, and uses that copy", async () => {
       const inner = await memory();
       const send = mockSend();

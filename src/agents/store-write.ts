@@ -25,7 +25,9 @@ export function outcomeOf(
   judged: unknown,
   row: { key: string; fingerprint: string; versions: Record<string, string> },
 ): Outcome {
-  const result = isRecord(judged) && isRecord(judged.result) ? judged.result : undefined;
+  // Each field is read once into a const, so what is checked is what is kept.
+  const given = isRecord(judged) ? judged.result : undefined;
+  const result = isRecord(given) ? given : undefined;
   const base = {
     key: row.key,
     fingerprint: row.fingerprint,
@@ -36,12 +38,14 @@ export function outcomeOf(
   if (result !== undefined) {
     const tags = readTags(result.tags);
     const violations = readViolations(result.violations);
-    if (result.ok === true && tags !== null && violations?.length === 0) return { ...base, kind: "success", tags };
-    if (result.ok === false && violations !== null && violations.length > 0) {
+    const ok = result.ok;
+    if (ok === true && tags !== null && violations?.length === 0) return { ...base, kind: "success", tags };
+    if (ok === false && violations !== null && violations.length > 0) {
       return { ...base, kind: "failure", violations };
     }
   }
-  const onError = isRecord(judged) && isRecord(judged.onError) ? judged.onError : undefined;
+  const failed = isRecord(judged) ? judged.onError : undefined;
+  const onError = isRecord(failed) ? failed : undefined;
   const failure: Outcome = { ...base, kind: "failure", violations: [{ kind: "error", count: 1 }] };
   if (onError !== undefined) failure.error = errorKind(onError.error);
   return failure;
@@ -55,13 +59,17 @@ function readTags(value: unknown): Tag[] | null {
   if (!isArray(value)) return null;
   const tags: Tag[] = [];
   for (const tag of value) {
-    if (!isRecord(tag) || typeof tag.name !== "string" || !isArray(tag.quotes)) return null;
+    if (!isRecord(tag)) return null;
+    const { name, quotes: given } = tag;
+    if (typeof name !== "string" || !isArray(given)) return null;
     const quotes: { start: number; end: number }[] = [];
-    for (const span of tag.quotes) {
-      if (!isRecord(span) || typeof span.start !== "number" || typeof span.end !== "number") return null;
-      quotes.push({ start: span.start, end: span.end });
+    for (const span of given) {
+      if (!isRecord(span)) return null;
+      const { start, end } = span;
+      if (typeof start !== "number" || typeof end !== "number") return null;
+      quotes.push({ start, end });
     }
-    tags.push({ name: tag.name, quotes });
+    tags.push({ name, quotes });
   }
   return tags;
 }
@@ -70,8 +78,10 @@ function readViolations(value: unknown): Violation[] | null {
   if (!isArray(value)) return null;
   const violations: Violation[] = [];
   for (const item of value) {
-    if (!isRecord(item) || typeof item.kind !== "string" || typeof item.count !== "number") return null;
-    violations.push({ kind: item.kind, count: item.count });
+    if (!isRecord(item)) return null;
+    const { kind, count } = item;
+    if (typeof kind !== "string" || typeof count !== "number") return null;
+    violations.push({ kind, count });
   }
   return violations;
 }
@@ -105,9 +115,24 @@ function readTarget(inputs: Record<string, unknown>): {
  * Builds the outcome, hands it to the store and counts what happened. It never throws: a store
  * that throws or answers something else is unrecorded, and so is a malformed input.
  */
+/**
+ * The target and the outcome, or nulls. A getter or a proxy in the inputs can throw, with a
+ * message that may quote the text: that row is unrecorded, like any other input that cannot be used.
+ */
+function readRow(inputs: Record<string, unknown>): {
+  read: ReturnType<typeof readTarget>;
+  outcome: Outcome | null;
+} {
+  try {
+    const read = readTarget(inputs);
+    return { read, outcome: read === null ? null : outcomeOf(inputs.judged, read) };
+  } catch {
+    return { read: null, outcome: null };
+  }
+}
+
 export async function writeRow(config: unknown, inputs: Record<string, unknown>): Promise<Tally> {
-  const read = readTarget(inputs);
-  const outcome = read === null ? null : outcomeOf(inputs.judged, read);
+  const { read, outcome } = readRow(inputs);
   const tally: Tally = {
     claimed: 1,
     succeeded: 0,

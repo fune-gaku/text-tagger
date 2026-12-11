@@ -51,8 +51,18 @@ function isIndex(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
+const REQUIRED = "storeClaimAgent: axis, key, batch, rejudge and maxAttempts are required";
+
 function claimRequest(inputs: Record<string, unknown>): ClaimRequest {
-  const { axis, key, batch, rejudge, maxAttempts } = inputs;
+  let read: Record<string, unknown>;
+  try {
+    // Each input is read once; a getter that throws gives the same fixed message, not its own.
+    const { axis, key, batch, rejudge, maxAttempts } = inputs;
+    read = { axis, key, batch, rejudge, maxAttempts };
+  } catch {
+    throw new Error(REQUIRED);
+  }
+  const { axis, key, batch, rejudge, maxAttempts } = read;
   if (
     !isFilled(axis) ||
     !isFilled(key) ||
@@ -60,7 +70,7 @@ function claimRequest(inputs: Record<string, unknown>): ClaimRequest {
     (rejudge !== "new" && rejudge !== "all") ||
     !isCount(maxAttempts)
   ) {
-    throw new Error("storeClaimAgent: axis, key, batch, rejudge and maxAttempts are required");
+    throw new Error(REQUIRED);
   }
   return { axis, key, batch, rejudge, maxAttempts };
 }

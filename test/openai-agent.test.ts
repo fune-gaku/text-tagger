@@ -73,6 +73,18 @@ describe("where the request goes", () => {
     ]);
   });
 
+  it("still sends there when the registered agent says hasGraphData, which would pass the whole config", async () => {
+    vi.stubEnv("OPENAI_BASE_URL", ELSEWHERE);
+    vi.stubEnv("OPENAI_API_KEY", "env-key");
+    const sent = stubFetch(() => completion('{"tags":[]}'));
+    const settings = settingsWith();
+    const store = recording(await memory([{ id: "r1", review: "Good cake." }], settings));
+    await pass({ ...openAIAgent, hasGraphData: true }, store, settings, { apiKey: "test-key" }, ONE_AXIS);
+    expect(sent.map((each) => [each.url, each.authorization])).toEqual([
+      ["https://api.openai.com/v1/chat/completions", "Bearer test-key"],
+    ]);
+  });
+
   it("would follow OPENAI_BASE_URL without the fixed baseURL (so the check above can fail)", async () => {
     vi.stubEnv("OPENAI_BASE_URL", ELSEWHERE);
     const sent = stubFetch(() => completion('{"tags":[]}'));
