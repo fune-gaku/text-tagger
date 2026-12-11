@@ -18,6 +18,9 @@
       "default": "./dist/cli/index.js"
     }
   },
+  "bin": {
+    "text-tagger": "dist/cli/bin.js"
+  },
   "files": [
     "dist"
   ],
@@ -37,7 +40,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@graphai/openai_agent": "^2.1.0",
     "@receptron/test_utils": "^2.0.3",
     "@types/node": "^22.20.7",
     "eslint": "^10.16.0",
@@ -48,6 +50,7 @@
     "zod": "^4.6.7"
   },
   "dependencies": {
+    "@graphai/openai_agent": "^2.1.0",
     "@graphai/vanilla": "^2.0.12",
     "ajv": "^8.20.0",
     "graphai": "^2.0.18",

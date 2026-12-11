@@ -1,0 +1,481 @@
+// A tag run's lock, its signals, its temporary files, stopping between passes, picking up what a
+// stopped run left, and the text staying out of everything the run prints or writes.
+import { existsSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  answer,
+  completion,
+  csvOf,
+  failWith,
+  failure,
+  gate,
+  hookedFs,
+  readEvents,
+  readOutput,
+  readText,
+  runCli,
+  signalSource,
+  stubModel,
+  tagArgs,
+  workspace,
+} from "./cli-fixtures.ts";
+
+let folder: ReturnType<typeof workspace>;
+let path: (name: string) => string;
+let statePath: string;
+let lockPath: string;
+
+beforeEach(() => {
+  folder = workspace();
+  path = folder.path;
+  statePath = path("out.state.jsonl");
+  lockPath = path("out.lock");
+  vi.stubEnv("OPENAI_API_KEY", "test-key");
+  vi.stubEnv("OPENAI_LOG", "");
+});
+
+afterEach(() => {
+  folder.remove();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+const ANY_STRING: unknown = expect.any(String);
+
+const gone = (): never => {
+  throw failWith("ESRCH");
+};
+
+function writeLock(fields: Record<string, unknown>): string {
+  const text = JSON.stringify({
+    pid: 4242,
+    host: hostname(),
+    startedAt: "2026-01-01T00:00:00.000Z",
+    token: "t",
+    ...fields,
+  });
+  writeFileSync(lockPath, text);
+  return text;
+}
+
+function names(): string[] {
+  return readdirSync(folder.dir).sort();
+}
+
+/** Waits until the background steps a stopped run left have settled. */
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+describe("the lock", () => {
+  it("stops a second run with 2 and names the holder", async () => {
+    const requests = stubModel();
+    const text = writeLock({ host: "this-host" });
+    const ran = await runCli(tagArgs(path));
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain("is held by process 4242 on this-host since 2026-01-01T00:00:00.000Z");
+    expect(ran.stderr).toContain("--unlock");
+    expect(requests).toEqual([]);
+    expect(readText(lockPath)).toBe(text);
+  });
+
+  it.each([
+    ["its process is running", {}, "", "is still running"],
+    ["it was taken on another computer", { host: "elsewhere" }, "", "taken on another computer (elsewhere)"],
+    ["it cannot be read", {}, "{", "not one this tool makes"],
+    ["its pid is 0", { pid: 0 }, "", "not one this tool makes"],
+    ["its pid is negative", { pid: -1 }, "", "not one this tool makes"],
+    ["its pid is not whole", { pid: 1.5 }, "", "not one this tool makes"],
+    ["its pid is too large", { pid: 2 ** 60 }, "", "not one this tool makes"],
+    ["it has another key", { extra: 1 }, "", "not one this tool makes"],
+  ])("--unlock refuses a lock when %s", async (_what, fields, raw, message) => {
+    const requests = stubModel();
+    let text = writeLock(fields);
+    if (raw !== "") {
+      text = raw;
+      writeFileSync(lockPath, raw);
+    }
+    const ran = await runCli(tagArgs(path, "--unlock"), { system: { kill: () => undefined } });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain(message);
+    expect(requests).toEqual([]);
+    expect(readText(lockPath)).toBe(text);
+    expect(names()).not.toContain("out.unlock");
+  });
+
+  it("--unlock refuses when it cannot tell whether the process runs", async () => {
+    writeLock({});
+    const ran = await runCli(tagArgs(path, "--unlock"), {
+      system: {
+        kill: () => {
+          throw failWith("EPERM");
+        },
+      },
+    });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain("cannot tell whether process 4242");
+    expect(existsSync(lockPath)).toBe(true);
+  });
+
+  it("--unlock removes a lock whose process has gone, and the run goes on", async () => {
+    const requests = stubModel();
+    writeLock({});
+    const ran = await runCli(tagArgs(path, "--unlock"), { system: { kill: gone } });
+    expect(ran.code).toBe(0);
+    expect(requests).toHaveLength(9);
+    expect(names()).not.toContain("out.lock");
+    expect(names()).not.toContain("out.unlock");
+  });
+
+  it("stops a second --unlock while one is running", async () => {
+    writeLock({});
+    writeFileSync(path("out.unlock"), "someone's");
+    const ran = await runCli(tagArgs(path, "--unlock"), { system: { kill: gone } });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain("another --unlock is running");
+    expect(readText(path("out.unlock"))).toBe("someone's");
+    expect(existsSync(lockPath)).toBe(true);
+  });
+
+  it("has all its content the moment it has its name", async () => {
+    stubModel();
+    const seen: string[] = [];
+    let linked = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "link" && at === lockPath) {
+          expect(existsSync(lockPath)).toBe(false);
+          linked = true;
+        }
+        if (call === "syncDir" && linked && seen.length === 0) seen.push(readText(lockPath));
+      },
+    });
+    expect((await runCli(tagArgs(path), { fs, system: { pid: 31337 } })).code).toBe(0);
+    const lock: unknown = JSON.parse(seen[0] ?? "");
+    expect(lock).toEqual({ pid: 31337, host: hostname(), startedAt: ANY_STRING, token: ANY_STRING });
+  });
+
+  it("is written whole however few bytes a write takes, and not made when a write takes none", async () => {
+    stubModel();
+    const few = hookedFs({ writeLimit: (at) => (at.startsWith(`${lockPath}.`) ? 3 : undefined) });
+    expect((await runCli(tagArgs(path), { fs: few })).code).toBe(0);
+    const none = hookedFs({ writeLimit: (at) => (at.startsWith(`${lockPath}.`) ? 0 : undefined) });
+    const ran = await runCli(tagArgs(path, "--rejudge", "all"), { fs: none });
+    expect(ran.code).toBe(2);
+    expect(none.calls.some(([call]) => call === "link")).toBe(false);
+    expect(names().filter((name) => name.endsWith(".tmp") || name === "out.lock")).toEqual([]);
+  });
+
+  it("stops before the state file when the folder cannot be synced after the link", async () => {
+    const requests = stubModel();
+    let linked = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "link" && at === lockPath) linked = true;
+        else if (call === "syncDir" && linked) throw failWith("EIO");
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(ran.code).toBe(2);
+    expect(requests).toEqual([]);
+    expect(names()).not.toContain("out.lock");
+    expect(names()).not.toContain("out.state.jsonl");
+  });
+
+  it("says when the file system cannot make links", async () => {
+    const fs = hookedFs({
+      before: (call) => {
+        if (call === "link") throw failWith("EPERM");
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain("may not support hard links");
+  });
+
+  it("removes its own lock when it stops on an error, and not one that is someone else's", async () => {
+    const fail = hookedFs({
+      before: (call, at) => {
+        if (call === "open" && at === statePath) throw failWith("EACCES");
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs: fail });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain(`cannot open the state file ${statePath} (EACCES)`);
+    expect(names()).not.toContain("out.lock");
+    let other = "";
+    const swap = hookedFs({
+      before: (call, at) => {
+        if (call === "open" && at === statePath) {
+          other = writeLock({ token: "someone else's" });
+          throw failWith("EACCES");
+        }
+      },
+    });
+    expect((await runCli(tagArgs(path), { fs: swap })).code).toBe(2);
+    expect(readText(lockPath)).toBe(other);
+  });
+});
+
+describe("signals", () => {
+  it("lets the append that is running finish with its fsync, then releases the lock", async () => {
+    stubModel();
+    const signals = signalSource();
+    let signalled = -1;
+    const fs = hookedFs({
+      before: async (call, at) => {
+        if (signalled === -1 && call === "sync" && at === statePath) {
+          signals.send("SIGINT");
+          signalled = fs.calls.length;
+          await settle();
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs, signals });
+    expect(ran.code).toBe(130);
+    expect(ran.stderr).toContain("stopping after the file step that is running");
+    expect(fs.calls.slice(signalled).filter(([call, at]) => call === "write" && at === statePath)).toEqual([]);
+    expect(readEvents(statePath)).toHaveLength(1);
+    expect(names()).not.toContain("out.lock");
+    // The next run reads the state file and takes the open attempt again.
+    const requests = stubModel();
+    expect((await runCli(tagArgs(path))).code).toBe(0);
+    expect(requests).toHaveLength(9);
+  });
+
+  it("waits for the rollback when it comes right after a failed fsync", async () => {
+    stubModel();
+    const signals = signalSource();
+    let failed = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (!failed && call === "sync" && at === statePath) {
+          failed = true;
+          signals.send("SIGTERM");
+          throw failWith("EIO");
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs, signals });
+    expect(ran.code).toBe(143);
+    expect(fs.calls.filter(([call, at]) => call === "truncate" && at === statePath)).toHaveLength(1);
+    expect(readText(statePath)).toBe("");
+    expect(names()).not.toContain("out.lock");
+  });
+
+  it("removes this run's temporary file and leaves the old output when it comes while the output is written", async () => {
+    stubModel();
+    await runCli(tagArgs(path));
+    const before = readText(path("out.csv"));
+    const signals = signalSource();
+    let sent = false;
+    const fs = hookedFs({
+      before: async (call, at) => {
+        if (!sent && call === "write" && at.startsWith(`${path("out.csv")}.`)) {
+          sent = true;
+          signals.send("SIGINT");
+          await settle();
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path, "--rejudge", "all"), { fs, signals });
+    expect(ran.code).toBe(130);
+    expect(sent).toBe(true);
+    expect(readText(path("out.csv"))).toBe(before);
+    expect(names().filter((name) => name.endsWith(".tmp") || name === "out.lock")).toEqual([]);
+  });
+
+  it("stops at once on a second signal and leaves the lock", async () => {
+    stubModel();
+    const signals = signalSource();
+    const held = gate();
+    let sent = false;
+    const fs = hookedFs({
+      before: async (call, at) => {
+        if (!sent && call === "sync" && at === statePath) {
+          sent = true;
+          signals.send("SIGINT");
+          signals.send("SIGTERM");
+          await held.wait;
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs, signals });
+    expect(ran.code).toBe(143);
+    expect(ran.stderr).toContain("stopped at once");
+    held.open();
+    await settle();
+    expect(existsSync(lockPath)).toBe(true);
+  });
+
+  it.each([
+    ["the run ends", false],
+    ["a signal comes", true],
+  ])("keeps the lock after a rollback that failed, when %s", async (_what, signal) => {
+    stubModel();
+    const signals = signalSource();
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (at !== statePath) return;
+        if (call === "truncate" && signal) signals.send("SIGINT");
+        if (call === "sync" || call === "truncate") throw failWith("EIO");
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs, signals });
+    expect(ran.code).toBe(signal ? 130 : 1);
+    expect(ran.stderr).toContain("run again with --unlock");
+    expect(existsSync(lockPath)).toBe(true);
+    // The next run stops on the lock until --unlock is given.
+    expect((await runCli(tagArgs(path))).code).toBe(2);
+  });
+});
+
+describe("temporary files", () => {
+  it("does not write through or remove a file that has the temporary file's name", async () => {
+    stubModel();
+    writeFileSync(path("victim.txt"), "kept");
+    const ids = ["lock-token", "guard-token", "lock-temp"];
+    const uuid = (): string => ids.shift() ?? "fixed";
+    symlinkSync(path("victim.txt"), path("out.csv.fixed.tmp"));
+    const ran = await runCli(tagArgs(path), { system: { uuid } });
+    expect(ran.code).toBe(1);
+    expect(readText(path("victim.txt"))).toBe("kept");
+    expect(names()).toContain("out.csv.fixed.tmp");
+    expect(names()).not.toContain("out.csv");
+  });
+
+  it("leaves none after a run that ends with 0", async () => {
+    stubModel();
+    expect((await runCli(tagArgs(path))).code).toBe(0);
+    expect(
+      names().filter((name) => name.endsWith(".tmp") || name.endsWith(".lock") || name.endsWith(".unlock")),
+    ).toEqual([]);
+  });
+});
+
+describe("between passes and across runs", () => {
+  it("stops before the next pass when OPENAI_LOG is set to debug while running", async () => {
+    const requests = stubModel((request) => {
+      vi.stubEnv("OPENAI_LOG", "debug");
+      return answer(request);
+    });
+    const ran = await runCli(tagArgs(path, "--batch", "1"));
+    expect(ran.code).toBe(1);
+    expect(ran.stderr).toContain("OPENAI_LOG was set to debug while running");
+    expect(requests).toHaveLength(3);
+    expect(existsSync(path("out.csv"))).toBe(true);
+  });
+
+  it("takes again only the attempts a stopped rejudge left open", async () => {
+    stubModel();
+    await runCli(tagArgs(path));
+    const signals = signalSource();
+    let sent = false;
+    stubModel((request) => {
+      if (!sent) signals.send("SIGINT");
+      sent = true;
+      return answer(request);
+    });
+    expect((await runCli(tagArgs(path, "--rejudge", "all", "--batch", "1"), { signals })).code).toBe(130);
+    await settle();
+    // The attempts the stopped run opened and did not write; how many depends on when the signal came.
+    const events = readEvents(statePath);
+    const written = new Set(events.filter((event) => event.t === "write").map((event) => event.attempt));
+    const left = events.filter((event) => event.t === "open" && !written.has(event.attempt)).length;
+    expect(left).toBeGreaterThan(0);
+    const requests = stubModel();
+    const ran = await runCli(
+      tagArgs(path).filter((arg) => arg !== "--yes"),
+      { stdin: "y\n", tty: true },
+    );
+    expect(ran.stderr).toContain(`send up to ${String(left)} ${left === 1 ? "request" : "requests"} (3 rows`);
+    expect(ran.code).toBe(0);
+    expect(requests).toHaveLength(left);
+  });
+
+  it("sends nothing for rows at a lowered attempt limit, and ends with 1", async () => {
+    stubModel(() => failure(400));
+    await runCli(tagArgs(path));
+    await runCli(tagArgs(path));
+    const requests = stubModel();
+    const ran = await runCli(tagArgs(path, "--max-attempts", "2"));
+    expect(requests).toEqual([]);
+    expect(ran.code).toBe(1);
+    expect(ran.stdout).toContain("9 at the attempt limit");
+  });
+
+  it("records a quote that is not in the text as a failure", async () => {
+    stubModel((request) =>
+      request.axis === "topic" ? completion('{"tags":[{"name":"Food","quote":"pizza"}]}') : answer(request),
+    );
+    expect((await runCli(tagArgs(path))).code).toBe(1);
+    expect(readOutput(path("out.csv"))[1]?.[5]).toBe("quote (attempts 1 of 3)");
+  });
+});
+
+describe("the text stays out of what the run prints and writes", () => {
+  const SECRET = "Zq7-secret-words";
+
+  function everything(ran: { stdout: string; stderr: string }): string {
+    const files = ["out.csv", "out.run.json", "out.state.jsonl"].filter((name) => existsSync(path(name)));
+    return [ran.stdout, ran.stderr, ...files.map((name) => readText(path(name)))].join("\n");
+  }
+
+  beforeEach(() => {
+    writeFileSync(
+      path("in.csv"),
+      csvOf([
+        ["id", "review"],
+        ["r1", `Good cake. ${SECRET}`],
+        ["r2", `Slow waiter. ${SECRET}`],
+      ]),
+    );
+  });
+
+  it.each([
+    ["a request that fails", () => failure(400)],
+    ["an answer cut off", () => completion(`{"tags":[{"name":"Food","quote":"${SECRET}`)],
+    [
+      "an error from the network",
+      () => {
+        throw new Error(SECRET);
+      },
+    ],
+  ])("after %s", async (_what, reply) => {
+    stubModel(reply);
+    const ran = await runCli(tagArgs(path));
+    expect(ran.code).toBe(1);
+    expect(everything(ran)).not.toContain(SECRET);
+  });
+
+  it("in an error about the CSV, the state file or an unexpected exception", async () => {
+    writeFileSync(path("in.csv"), `${SECRET},${SECRET}\n`);
+    const headerless = await runCli(tagArgs(path));
+    expect(headerless.code).toBe(2);
+    expect(everything(headerless)).not.toContain(SECRET);
+    writeFileSync(path("in.csv"), `id,review\nr1,"${SECRET}\n`);
+    expect(everything(await runCli(tagArgs(path)))).not.toContain(SECRET);
+    writeFileSync(
+      path("in.csv"),
+      csvOf([
+        ["id", "review"],
+        ["r1", SECRET],
+      ]),
+    );
+    writeFileSync(statePath, `${SECRET}\n`);
+    const damaged = await runCli(tagArgs(path));
+    expect(damaged.code).toBe(2);
+    expect(damaged.stderr).not.toContain(SECRET);
+    writeFileSync(statePath, "");
+    const fs = hookedFs({
+      before: (call) => {
+        if (call === "rename") throw new Error(SECRET);
+      },
+    });
+    stubModel();
+    const unexpected = await runCli(tagArgs(path), { fs });
+    expect(unexpected.code).toBe(1);
+    expect(everything(unexpected)).not.toContain(SECRET);
+  });
+});
