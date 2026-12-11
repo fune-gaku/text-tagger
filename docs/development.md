@@ -7,6 +7,7 @@
 ## What you need
 
 - Node 24 (`.nvmrc`). Node runs the TypeScript in `scripts/` directly, so development needs 24 or later. The published package runs on Node 22.13 and later
+- Deno 2.9 or later (`brew install deno`): `npm run verify` runs the installed package with Deno too
 - gitleaks (`brew install gitleaks`), which looks for secrets before a commit
 - The CLI used for review (Codex CLI or Claude Code)
 
@@ -24,9 +25,15 @@ npm install
 npm run verify
 ```
 
-It checks formatting, lint, types and Vitest (`test/`), then builds and checks the built package with `node --test` (`test-node/`). CI (`.github/workflows/ci.yml`) runs the same.
+It checks formatting, lint, types and Vitest (`test/`), then builds and checks the built package with `node --test` (`test-node/`). The last step, `npm run test:pack`, packs the package with `npm pack`, installs it into an empty folder (from npm's cache alone, without install scripts) and runs one pass of `test-pack/smoke.mjs` there with Node and with Deno. It stops when a dependency is not in the cache, so run `npm install` first. CI (`.github/workflows/ci.yml`) runs the same, then runs that one pass again with Node 22.13 (the lower bound in `engines`).
 
-After editing `prompt.yaml` or `check.yaml` in `src/graphs/`, rewrite `src/graphs/generated.ts` with `npm run embed`. The main entry reads no files, so it carries the graphs as strings. A test in `npm run verify` catches a missed rewrite. When you change how answers are checked or how quotes are matched, raise `checkVersion` (the version value in `check.yaml`).
+After editing a YAML file in `src/graphs/`, rewrite `src/graphs/generated.ts` with `npm run embed`. The main entry reads no files, so it carries the graphs as strings. A test in `npm run verify` catches a missed rewrite. When you change how answers are checked or how quotes are matched, raise `checkVersion` (the version value in `check.yaml`).
+
+## The text and logs
+
+`runTagging` keeps the text out of logs, out of exceptions' messages and out of what it writes to the store. GraphAI logs a node's inputs (the text among them) when an agent throws, so before each run `runTagging` sets GraphAI's logger to one that writes nothing. That holds for the whole process and is not set back (GraphAI cannot give the logger it had), so other GraphAI graphs in the same process log nothing either. Do not set GraphAI's logger while `runTagging` runs: an exception in that time could log the text.
+
+An error is recorded only by its class name, from a fixed list (`src/agents/error-kind.ts`); its message is not used. This covers the package's nodes and GraphAI itself. The send agent and its SDK are outside it. One known case: with the environment variable `OPENAI_LOG=debug`, the openai SDK logs the details of requests and answers, and the text or the answer can be among them (at the default, `warn`, it does not). The tests are in `test/run.test.ts` and `test/openai-agent.test.ts`.
 
 ## Review
 

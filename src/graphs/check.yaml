@@ -7,7 +7,7 @@ nodes:
   # The version of these rules and of the quote normalization: raise it when either changes.
   # scripts/embed-graphs.ts copies it into graphs.checkVersion; nothing else writes the number.
   checkVersion:
-    value: 1
+    value: 2
   answerText: {}
   answerType: {}
   quotes: {}

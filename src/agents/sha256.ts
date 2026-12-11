@@ -9,7 +9,12 @@ export async function sha256OfParts(parts: readonly unknown[]): Promise<string> 
   parts.forEach((part, index) => {
     if (part === undefined || part === null) throw new Error(`sha256Agent: part ${String(index)} is missing`);
   });
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)));
+  return sha256Hex(JSON.stringify(parts));
+}
+
+/** The sha256 (hex) of a string's UTF-8 bytes, with Web Crypto (in Node and in Deno). */
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 

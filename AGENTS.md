@@ -8,14 +8,15 @@ here. The README holds only the title until the tool works; do not fill it in be
 
 A tagger: given a definition file (axes, each with choices and their descriptions), an LLM picks
 the choices that apply to each text and quotes the words in the text behind each pick. It is a
-TypeScript package built on GraphAI, with a CLI. It is under construction: the definition checks
-and the graphs are in place; running them over a file and the CLI commands arrive in the next pull
-requests.
+TypeScript package built on GraphAI, with a CLI. It is under construction: the definition checks,
+the graphs and `runTagging` (one pass from code: each axis, one batch of rows from a store) are in
+place; the file store and the CLI commands arrive in the next pull requests.
 
 ## Run after a change
 
 - `npm run verify`: format check, lint, type check, Vitest (`test/`), then a build and `node --test`
-  (`test-node/`) on the built package.
+  (`test-node/`) on the built package, and `npm run test:pack`: the packed package installed into an
+  empty folder and run with Node and Deno (Deno 2.9 or later is needed).
 - `npm run embed` after editing `src/graphs/*.yaml`: the main entry carries the graphs as strings
   (`src/graphs/generated.ts`), and verify fails while the two differ. Raise `checkVersion` in
   `check.yaml` when the answer checks or the quote matching change.
@@ -32,6 +33,9 @@ requests.
 - **Never skip the hooks** with `--no-verify`.
 - **The main entry reads no files.** `src/` (except `src/cli/`) takes graphs and definitions as
   strings and imports no Node modules, so it also runs in Deno (eslint.config.js enforces this).
+- **The text stays out of logs, exceptions' messages and the store's records.** `runTagging` sets
+  GraphAI's logger to one that writes nothing; an error is kept by its class name from a fixed list
+  (`src/agents/error-kind.ts`), never its message (docs/development.md, "The text and logs").
 - **Strings an LLM receives live in YAML** (`src/graphs/prompt.yaml`), not in TypeScript.
 - **No type assertions** (`as`): narrow with a type guard or a schema instead.
 - **Documents are written in Japanese first.** README.ja.md, SECURITY.ja.md, CONTRIBUTING.ja.md and

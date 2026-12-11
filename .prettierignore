@@ -2,3 +2,4 @@ dist/
 coverage/
 package-lock.json
 src/graphs/generated.ts
+test/snapshots/*.json

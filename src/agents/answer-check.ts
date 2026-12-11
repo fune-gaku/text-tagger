@@ -43,8 +43,10 @@ const answerCheckAgentFunction: AgentFunction<Record<string, never>, AnswerCheck
   namedInputs,
 }) => {
   const { text, schema } = namedInputs;
-  if (typeof text !== "string") throw new Error("answerCheckAgent: text must be a string");
+  if (typeof text !== "string" && text !== null) throw new Error("answerCheckAgent: text must be a string or null");
   if (!isRecord(schema)) throw new Error("answerCheckAgent: schema must be an object");
+  // A refusal comes back with no text: the model gave no answer to read, so it is a parse violation.
+  if (text === null) return Promise.resolve({ data: null, violations: [{ kind: "parse", count: 1 }] });
   return Promise.resolve(checkAnswer(text, schema));
 };
 
@@ -63,7 +65,7 @@ export const answerCheckAgent: AgentFunctionInfo = {
   inputs: {
     type: "object",
     properties: {
-      text: { type: "string", description: "The model's answer." },
+      text: { type: ["string", "null"], description: "The model's answer; null when it gave none (a refusal)." },
       schema: { type: "object", description: "The answer type's JSON Schema." },
     },
     required: ["text", "schema"],
@@ -89,6 +91,11 @@ export const answerCheckAgent: AgentFunctionInfo = {
     },
     {
       inputs: { text: "not json", schema: SAMPLE_SCHEMA },
+      params: {},
+      result: { data: null, violations: [{ kind: "parse", count: 1 }] },
+    },
+    {
+      inputs: { text: null, schema: SAMPLE_SCHEMA },
       params: {},
       result: { data: null, violations: [{ kind: "parse", count: 1 }] },
     },

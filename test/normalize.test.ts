@@ -7,7 +7,7 @@ import { graphs } from "../src/index.ts";
 const EXAMPLES = ["ｶﾞﾄｰ", "ＡＢＣ abc", "a \t\r\n b", "㌔", "x　y"];
 
 const PINNED = {
-  checkVersion: 1,
+  checkVersion: 2,
   results: [
     { text: "ガトー", starts: [0, 2, 3], ends: [2, 3, 4] },
     { text: "ABC abc", starts: [0, 1, 2, 3, 4, 5, 6], ends: [1, 2, 3, 4, 5, 6, 7] },

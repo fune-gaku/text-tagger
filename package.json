@@ -30,12 +30,14 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:node": "npm run build && node --test \"test-node/**/*.test.mjs\"",
-    "verify": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:node",
+    "test:pack": "node scripts/test-pack.ts",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:node && npm run test:pack",
     "review": "node scripts/agent-review.ts",
     "prepare": "node scripts/install-hooks.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@graphai/openai_agent": "^2.1.0",
     "@receptron/test_utils": "^2.0.3",
     "@types/node": "^22.20.7",
     "eslint": "^10.16.0",

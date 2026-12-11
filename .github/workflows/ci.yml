@@ -24,5 +24,18 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      # test:pack runs the installed package with Deno too.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.9.4
       - run: npm ci
       - run: npm run verify
+        env:
+          # test:pack installs the package here and keeps it, for the oldest-Node run below.
+          TEXT_TAGGER_PACK_DIR: ${{ runner.temp }}/text-tagger-pack
+      # The installed package with the oldest Node that package.json's engines accepts.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.13.0
+      - run: node smoke.mjs
+        working-directory: ${{ runner.temp }}/text-tagger-pack
