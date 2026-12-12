@@ -197,6 +197,8 @@ export type RunOptions = {
   stdin?: string;
   /** Whether standard input is a terminal. */
   tty?: boolean;
+  /** Standard input itself, in place of one that gives stdin. */
+  stdinStream?: Readable;
   fs?: FileSystem;
   signals?: Io["signals"];
   system?: Partial<System>;
@@ -208,9 +210,10 @@ export type RunOptions = {
 export function runCli(args: readonly string[], options: RunOptions = {}): Promise<Ran> & { output: () => Ran } {
   let stdout = "";
   let stderr = "";
-  const stdin = Object.assign(Readable.from(options.stdin === undefined ? [] : [options.stdin]), {
-    isTTY: options.tty ?? false,
-  });
+  const stdin = Object.assign(
+    options.stdinStream ?? Readable.from(options.stdin === undefined ? [] : [options.stdin]),
+    { isTTY: options.tty ?? false },
+  );
   const io: Io = {
     stdin,
     stdout: {

@@ -2,6 +2,7 @@
 // stopped run left, and the text staying out of everything the run prints or writes.
 import { existsSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
+import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   answer,
@@ -231,28 +232,38 @@ describe("the lock", () => {
     expect(readText(lockPath)).toBe("not a lock");
   });
 
-  it("stops before sending, changing nothing, when the state file ends sooner than its size while read", async () => {
-    stubModel();
-    expect((await runCli(tagArgs(path))).code).toBe(0);
-    const before = readText(statePath);
-    const requests = stubModel();
-    let reads = 0;
-    const fs = hookedFs({
-      readLimit: (at) => {
-        if (at !== statePath) return undefined;
-        reads += 1;
-        return reads === 1 ? 10 : 0;
-      },
-    });
-    const ran = await runCli(tagArgs(path, "--rejudge", "all"), { fs });
-    expect(ran.code).toBe(2);
-    expect(ran.stderr).toContain(
-      `the state file ${statePath} ended at byte 10 of ${String(Buffer.byteLength(before))} while it was read`,
-    );
-    expect(requests).toEqual([]);
-    expect(readText(statePath)).toBe(before);
-    expect(existsSync(lockPath)).toBe(false);
-  });
+  it.each([
+    ["", false],
+    [", and says so when the file then cannot be closed", true],
+  ])(
+    "stops before sending, changing nothing, when the state file ends sooner than its size while read%s",
+    async (_what, failClose) => {
+      stubModel();
+      expect((await runCli(tagArgs(path))).code).toBe(0);
+      const before = readText(statePath);
+      const requests = stubModel();
+      let reads = 0;
+      const fs = hookedFs({
+        readLimit: (at) => {
+          if (at !== statePath) return undefined;
+          reads += 1;
+          return reads === 1 ? 10 : 0;
+        },
+        before: (call, at) => {
+          if (failClose && call === "close" && at === statePath) throw failWith("EIO");
+        },
+      });
+      const ran = await runCli(tagArgs(path, "--rejudge", "all"), { fs });
+      expect(ran.code).toBe(2);
+      expect(ran.stderr).toContain(
+        `the state file ${statePath} ended at byte 10 of ${String(Buffer.byteLength(before))} while it was read`,
+      );
+      expect(ran.stderr.includes(`cannot close the state file ${statePath} (EIO)`)).toBe(failClose);
+      expect(requests).toEqual([]);
+      expect(readText(statePath)).toBe(before);
+      expect(existsSync(lockPath)).toBe(false);
+    },
+  );
 
   it("ends with 1, not 0, when its lock cannot be removed", async () => {
     stubModel();
@@ -293,6 +304,26 @@ describe("the lock", () => {
 });
 
 describe("what fails around the run", () => {
+  it.each([
+    ["fails", (input: Readable) => input.destroy(new Error("made-up EIO"))],
+    ["closes without ending", (input: Readable) => input.destroy()],
+  ])("sends nothing and releases the lock when the answer's input %s", async (_what, breakIt) => {
+    stubModel();
+    const stdinStream = new Readable({
+      read() {
+        breakIt(this);
+      },
+    });
+    const ran = await runCli(
+      tagArgs(path).filter((arg) => arg !== "--yes"),
+      { tty: true, stdinStream },
+    );
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain("[y/N] ");
+    expect(ran.stderr).toContain("nothing was sent");
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
   it("cleans up and releases the lock when standard output and error throw on every write", async () => {
     stubModel();
     const fs = hookedFs({

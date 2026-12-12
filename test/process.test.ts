@@ -4,21 +4,35 @@ import type { Io, Signal } from "../src/cli/main.ts";
 import { type Proc, runProcess } from "../src/cli/process.ts";
 
 /** A process whose stream writes finish only when the test lets them, and whose exits are kept. */
-function fakeProcess(): Proc & { exits: number[]; send(signal: Signal): void; flush(): void } {
+function fakeProcess(): Proc & { exits: number[]; send(signal: Signal): void; flush(): void; break(): void } {
   const handlers = new Map<Signal, () => void>();
   const waiting: (() => void)[] = [];
-  const stream = {
-    write(_text: string, done?: () => void): boolean {
-      if (done !== undefined) waiting.push(done);
-      return true;
-    },
+  const outStream = (): Proc["stdout"] & { fail(): void } => {
+    const errors: ((error: Error) => void)[] = [];
+    return {
+      write(_text: string, done?: () => void): boolean {
+        if (done !== undefined) waiting.push(done);
+        return true;
+      },
+      on(_event, listener) {
+        errors.push(listener);
+      },
+      // As an event emitter does, an error with no listener is thrown.
+      fail() {
+        if (errors.length === 0) throw new Error("made-up EPIPE, not handled");
+        for (const listener of errors) listener(new Error("made-up EPIPE"));
+      },
+    };
   };
+  const stdout = outStream();
+  const stderr = outStream();
+  const stdin = Object.assign(Readable.from([]), { isTTY: false });
   const exits: number[] = [];
   return {
     argv: ["node", "text-tagger", "tag"],
-    stdin: Object.assign(Readable.from([]), { isTTY: false }),
-    stdout: stream,
-    stderr: stream,
+    stdin,
+    stdout,
+    stderr,
     on(signal, handler) {
       handlers.set(signal, handler);
     },
@@ -31,6 +45,11 @@ function fakeProcess(): Proc & { exits: number[]; send(signal: Signal): void; fl
     },
     flush() {
       while (waiting.length > 0) waiting.shift()?.();
+    },
+    break() {
+      stdin.emit("error", new Error("made-up EIO"));
+      stdout.fail();
+      stderr.fail();
     },
   };
 }
@@ -45,6 +64,20 @@ describe("runProcess", () => {
     });
     expect(args).toEqual(["tag"]);
     expect(proc.exits).toEqual([]);
+    proc.flush();
+    expect(proc.exits).toEqual([1]);
+  });
+
+  it("drops an error that a stream emits later, while main runs", async () => {
+    const proc = fakeProcess();
+    let finish: (code: number) => void = () => undefined;
+    const running = runProcess(proc, () => new Promise<number>((resolve) => (finish = resolve)));
+    expect(() => {
+      proc.break();
+    }).not.toThrow();
+    expect(proc.exits).toEqual([]);
+    finish(1);
+    await running;
     proc.flush();
     expect(proc.exits).toEqual([1]);
   });

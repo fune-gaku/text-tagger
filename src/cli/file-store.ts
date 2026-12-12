@@ -102,7 +102,7 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       // A new file is a new name in its folder.
       if (!existed) await disk.fs.syncDir(dirname(path));
     } catch (error) {
-      await opened.close();
+      await closeAfter(opened, options);
       throw error;
     }
     return opened;
@@ -110,8 +110,17 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
   try {
     return await readBack(options, handle, rows);
   } catch (error) {
-    await handle.close().catch(() => undefined);
+    await closeAfter(handle, options);
     throw error;
+  }
+}
+
+/** Closes the state file after what stopped it from being used: a close that fails is said too. */
+async function closeAfter(handle: Handle, { path, warn }: FileStoreOptions): Promise<void> {
+  try {
+    await handle.close();
+  } catch (error) {
+    warn(`text-tagger: cannot close the state file ${path} (${errorCode(error)})`);
   }
 }
 

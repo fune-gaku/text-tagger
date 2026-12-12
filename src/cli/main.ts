@@ -410,8 +410,14 @@ function readLine(stdin: Readable): Promise<string | null> {
     const done = (line: string | null): void => {
       stdin.off("data", onData);
       stdin.off("end", onEnd);
+      stdin.off("error", onBroken);
+      stdin.off("close", onBroken);
       stdin.pause();
       resolveLine(line);
+    };
+    // An input that fails, or closes without ending, gives no answer.
+    const onBroken = (): void => {
+      done(null);
     };
     const onData = (chunk: unknown): void => {
       buffered +=
@@ -424,6 +430,8 @@ function readLine(stdin: Readable): Promise<string | null> {
     };
     stdin.on("data", onData);
     stdin.on("end", onEnd);
+    stdin.on("error", onBroken);
+    stdin.on("close", onBroken);
     stdin.resume();
   });
 }

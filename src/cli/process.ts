@@ -5,10 +5,15 @@ import type { Io, Signal } from "./main.ts";
 export type Proc = {
   argv: readonly string[];
   stdin: Io["stdin"];
-  stdout: { write(text: string, done?: () => void): unknown };
-  stderr: { write(text: string, done?: () => void): unknown };
+  stdout: OutStream;
+  stderr: OutStream;
   on(signal: Signal, handler: () => void): unknown;
   exit(code: number): void;
+};
+
+type OutStream = {
+  write(text: string, done?: () => void): unknown;
+  on(event: "error", listener: (error: Error) => void): unknown;
 };
 
 const EXIT_CODES: Record<Signal, number> = { SIGINT: 130, SIGTERM: 143 };
@@ -21,6 +26,12 @@ const EXIT_CODES: Record<Signal, number> = { SIGINT: 130, SIGTERM: 143 };
  * process at once, with the signal's code.
  */
 export async function runProcess(proc: Proc, run: (args: readonly string[], io: Io) => Promise<number>): Promise<void> {
+  // A stream that fails later (a pipe closed at the other end) emits an error: it is dropped, so
+  // what is printed or read never ends the process before the cleanup.
+  const drop = (): void => undefined;
+  proc.stdin.on("error", drop);
+  proc.stdout.on("error", drop);
+  proc.stderr.on("error", drop);
   const listeners: ((signal: Signal) => void)[] = [];
   let returned = false;
   let received = 0;
