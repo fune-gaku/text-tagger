@@ -161,6 +161,11 @@ async function command(args: readonly string[], io: Io, system: System): Promise
     return 2;
   }
   const definitionPath = rest[0] ?? "";
+  // --version stands alone: with a command it would be passed over, and tag would send.
+  if (values.version === true) {
+    say(`${command} does not take --version`);
+    return 2;
+  }
   if (command === "validate") {
     const extra = Object.keys(values).filter((name) => !VALIDATE_FLAGS.has(name));
     if (extra.length > 0) {

@@ -63,6 +63,17 @@ describe("validate", () => {
     expect(ran.code).toBe(2);
     expect(ran.stderr).toContain("validate does not take --input");
   });
+
+  it.each(["validate", "tag"])("refuses --version with %s, and sends nothing", async (command) => {
+    const requests = stubModel();
+    const args = command === "tag" ? tagArgs(path, "--version") : ["validate", path("def.yaml"), "--version"];
+    const ran = await runCli(args);
+    expect(ran.code).toBe(2);
+    expect(ran.stdout).toBe("");
+    expect(ran.stderr).toContain(`${command} does not take --version`);
+    expect(requests).toEqual([]);
+    expect(readdirSync(path(".")).filter((name) => name.startsWith("out."))).toEqual([]);
+  });
 });
 
 describe("arguments", () => {
