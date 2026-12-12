@@ -1,6 +1,6 @@
 // The command's store and its state file: reading it back (and refusing a damaged one), the last
 // line, appending through the queue, and what a failed write leaves.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDisk } from "../src/cli/disk.ts";
 import { type FileStore, type StoreRow, StateFileError, openFileStore } from "../src/cli/file-store.ts";
@@ -163,6 +163,41 @@ describe("reading the state back", () => {
     const again = await open();
     expect(["topic", "mood"].flatMap((axis) => given.map((each) => again.entry(axis, each.id)))).toEqual(before);
     await again.close();
+  });
+});
+
+describe("opening the state file", () => {
+  it.each([
+    ["another file takes its name", "rename"],
+    ["a symbolic link takes its name", "link"],
+  ])("stops when %s while it is opened", async (_what, how) => {
+    await judgeAll();
+    const before = readFileSync(statePath, "utf8");
+    const other = folder.path("other.jsonl");
+    writeFileSync(other, "someone's\n");
+    let swapped = false;
+    const fs = hookedFs({
+      before: (name, path) => {
+        if (swapped || name !== "fstat" || path !== statePath) return;
+        swapped = true;
+        if (how === "rename") {
+          renameSync(statePath, folder.path("moved.jsonl"));
+          renameSync(other, statePath);
+        } else {
+          renameSync(statePath, folder.path("moved.jsonl"));
+          symlinkSync(other, statePath);
+        }
+      },
+    });
+    const error = await open(fs).catch((caught: unknown) => caught);
+    expect(swapped).toBe(true);
+    expect(error).toBeInstanceOf(StateFileError);
+    expect(error instanceof Error ? error.message : "").toBe(
+      `the state file ${statePath} was changed while it was opened`,
+    );
+    expect(readFileSync(folder.path("moved.jsonl"), "utf8")).toBe(before);
+    expect(readFileSync(how === "rename" ? statePath : other, "utf8")).toBe("someone's\n");
+    if (how === "link") unlinkSync(statePath);
   });
 });
 

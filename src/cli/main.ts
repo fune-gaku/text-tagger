@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import { parseArgs } from "node:util";
 import { openAIAgent } from "@graphai/openai_agent";
+import type { AgentFunctionInfo } from "graphai";
 import { errorKind } from "../agents/error-kind.ts";
 import {
   type Definition,
@@ -456,6 +457,14 @@ function countsLine(counts: Counts, exhausted: number): string {
 }
 
 /** A step failed on a file: which, and the error's code. */
+/** A send refused because the run is stopping on a signal. */
+class StoppedError extends Error {
+  constructor() {
+    super("stopped before sending");
+    this.name = "StoppedError";
+  }
+}
+
 class FileStepError extends Error {
   constructor(what: string, path: string, error: unknown) {
     super(`cannot ${what} ${path} (${errorCode(error)})`);
@@ -565,6 +574,8 @@ class TagRun {
   #store: FileStore | undefined;
   #signal: Signal | undefined;
   #abandoned = false;
+  /** This run is taking the lock (its name may be there already). */
+  #taking = false;
   /** This run took the lock. */
   #locked = false;
   /** The removal of this run's lock has started: a second signal can no longer keep it. */
@@ -626,6 +637,7 @@ class TagRun {
         left.push(`the --unlock lock ${paths.guard} may be left: if no --unlock is running, remove it by hand`);
       }
       if (this.#locked && !this.#releasing) left.push(`the lock ${paths.lock} is left; run again with --unlock`);
+      else if (this.#taking) left.push(`the lock ${paths.lock} may be left; if it is, run again with --unlock`);
       this.#say(left.length === 0 ? "stopped at once" : `stopped at once: ${left.join("; ")}`);
       this.#stop(code);
       return;
@@ -703,6 +715,17 @@ class TagRun {
     return false;
   }
 
+  /**
+   * openAIAgent, but once a signal has come it sends nothing: a row a claim handed out just before
+   * the signal fails without a request, and its attempt stays open for the next run.
+   */
+  #sender(): AgentFunctionInfo {
+    return {
+      ...openAIAgent,
+      agent: (context) => (this.#signalled() ? Promise.reject(new StoppedError()) : openAIAgent.agent(context)),
+    };
+  }
+
   /** Cleans up; a run that would end with 0 ends with 1 when the cleanup did not end as it should (a lock left stops the next run). */
   async #ended(code: number): Promise<number> {
     await this.#finish();
@@ -733,7 +756,12 @@ class TagRun {
         return this.#ended(2);
       }
     }
-    const taken = await onFile("make the lock", paths.lock, takeLock(disk, paths.lock, info(this.#token)));
+    this.#taking = true;
+    const taken = await onFile("make the lock", paths.lock, takeLock(disk, paths.lock, info(this.#token))).finally(
+      () => {
+        this.#taking = false;
+      },
+    );
     this.#locked = taken === "taken";
     if (taken === "held") {
       const holder = await readLock(disk.fs, paths.lock).catch(() => "unreadable" as const);
@@ -799,7 +827,12 @@ class TagRun {
       }
       let pass: Awaited<ReturnType<typeof runTagging>>;
       try {
-        pass = await runTagging(definition, settings, { agents: { openAIAgent }, store, apiKey, versions });
+        pass = await runTagging(definition, settings, {
+          agents: { openAIAgent: this.#sender() },
+          store,
+          apiKey,
+          versions,
+        });
       } catch (error) {
         if (this.#signalled()) return this.#stopped;
         this.#say(`a pass stopped: ${describe(error)}`);

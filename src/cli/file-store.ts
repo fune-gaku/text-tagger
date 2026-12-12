@@ -93,6 +93,12 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       const stats = await opened.stat();
       if (!stats.isFile()) throw new StateFileError(`the state file ${path} is not a file`);
       if (stats.nlink > 1) throw new StateFileError(`the state file ${path} has another name (a hard link)`);
+      // Where open cannot refuse a symbolic link (Windows), it follows one: the name must still be
+      // this file, and not a link, once it is open.
+      const named = await disk.fs.lstat(path);
+      if (named.isSymbolicLink() || named.dev !== stats.dev || named.ino !== stats.ino) {
+        throw new StateFileError(`the state file ${path} was changed while it was opened`);
+      }
       // A new file is a new name in its folder.
       if (!existed) await disk.fs.syncDir(dirname(path));
     } catch (error) {

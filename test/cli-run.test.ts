@@ -545,6 +545,49 @@ describe("signals", () => {
     expect(existsSync(guardPath)).toBe(true);
   });
 
+  it("says the lock may be left when the second signal comes while it is being made", async () => {
+    stubModel();
+    const signals = signalSource();
+    let sent = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (!sent && call === "link" && at === lockPath) {
+          sent = true;
+          signals.send("SIGINT");
+          signals.send("SIGINT");
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs, signals });
+    expect(sent).toBe(true);
+    expect(ran.code).toBe(130);
+    expect(ran.stderr).toContain(
+      `stopped at once: the lock ${lockPath} may be left; if it is, run again with --unlock`,
+    );
+    await settle();
+  });
+
+  it("sends nothing for rows a claim hands out after the signal came", async () => {
+    const requests = stubModel();
+    const signals = signalSource();
+    let sent = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (!sent && call === "sync" && at === statePath) {
+          sent = true;
+          signals.send("SIGINT");
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path, "--batch", "1"), { fs, signals });
+    expect(sent).toBe(true);
+    expect(ran.code).toBe(130);
+    await settle();
+    expect(requests).toEqual([]);
+    expect(readEvents(statePath).filter((event) => event.t === "open")).toHaveLength(1);
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
   it("does not say the lock is left when the second signal comes after its removal started", async () => {
     stubModel();
     const signals = signalSource();
