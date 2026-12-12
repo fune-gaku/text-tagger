@@ -87,7 +87,9 @@ export function describeHolder(host: Host, path: string, holder: LockInfo | "mis
   }
   const held = `${path} is held by process ${String(holder.pid)} on ${holder.host} since ${holder.startedAt}`;
   const then = "if that run has stopped, remove the lock and run again";
-  if (holder.host !== host.hostname()) return `${held}, another computer: ${then}`;
+  if (holder.host !== host.hostname()) {
+    return `${held}; this computer's host name is another (${host.hostname()}): ${then}`;
+  }
   try {
     host.kill(holder.pid, 0);
   } catch (error) {

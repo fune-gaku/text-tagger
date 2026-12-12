@@ -105,10 +105,10 @@ describe("the lock", () => {
       "; whether a process with that number is running cannot be told (EINVAL): if that run has stopped, remove the lock and run again",
     ],
     [
-      "it was taken on another computer",
+      "it was taken under another host name",
       { host: "elsewhere" },
       gone,
-      `held by process 4242 on elsewhere ${since}, another computer: if that run has stopped, remove the lock and run again`,
+      `held by process 4242 on elsewhere ${since}; this computer's host name is another (${hostname()}): if that run has stopped, remove the lock and run again`,
     ],
     ["its pid is 0", { pid: 0 }, gone, "is there but is not one this tool makes"],
     ["its pid is negative", { pid: -1 }, gone, "is there but is not one this tool makes"],
