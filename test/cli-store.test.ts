@@ -497,7 +497,7 @@ describe("appending", () => {
     fail = true;
     await expect(store.claim(REQUEST)).rejects.toThrow();
     expect(store.rollbackFailed).toBe(true);
-    expect(warnings.at(-1)).toContain("run again with --unlock");
+    expect(warnings.at(-1)).toContain("check its last line, then remove the lock and run again");
     await store.close();
   });
 

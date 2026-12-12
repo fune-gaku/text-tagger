@@ -1,6 +1,6 @@
 // A tag run's lock, its signals, its temporary files, stopping between passes, picking up what a
 // stopped run left, and the text staying out of everything the run prints or writes.
-import { existsSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -70,73 +70,91 @@ function settle(): Promise<void> {
 }
 
 describe("the lock", () => {
-  it("stops a second run with 2 and names the holder", async () => {
-    const requests = stubModel();
-    const text = writeLock({ host: "this-host" });
-    const ran = await runCli(tagArgs(path));
-    expect(ran.code).toBe(2);
-    expect(ran.stderr).toContain("is held by process 4242 on this-host since 2026-01-01T00:00:00.000Z");
-    expect(ran.stderr).toContain("--unlock");
-    expect(requests).toEqual([]);
-    expect(readText(lockPath)).toBe(text);
-  });
+  const running = (): void => undefined;
+  const denied = (): never => {
+    throw failWith("EPERM");
+  };
+  const unclear = (): never => {
+    throw failWith("EINVAL");
+  };
+  const since = "since 2026-01-01T00:00:00.000Z";
 
   it.each([
-    ["its process is running", {}, "", "is still running"],
-    ["it was taken on another computer", { host: "elsewhere" }, "", "taken on another computer (elsewhere)"],
-    ["it cannot be read", {}, "{", "not one this tool makes"],
-    ["its pid is 0", { pid: 0 }, "", "not one this tool makes"],
-    ["its pid is negative", { pid: -1 }, "", "not one this tool makes"],
-    ["its pid is not whole", { pid: 1.5 }, "", "not one this tool makes"],
-    ["its pid is too large", { pid: 2 ** 60 }, "", "not one this tool makes"],
-    ["it has another key", { extra: 1 }, "", "not one this tool makes"],
-  ])("--unlock refuses a lock when %s", async (_what, fields, raw, message) => {
-    const requests = stubModel();
-    let text = writeLock(fields);
-    if (raw !== "") {
-      text = raw;
-      writeFileSync(lockPath, raw);
-    }
-    const ran = await runCli(tagArgs(path, "--unlock"), { system: { kill: () => undefined } });
+    [
+      "its process is gone",
+      {},
+      gone,
+      `held by process 4242 on ${hostname()} ${since}, and no process with that number is running on this computer: that run has stopped; remove the lock and run again`,
+    ],
+    [
+      "a process with its number is running",
+      {},
+      running,
+      "and a process with that number is running on this computer: if it is that run, wait for it to end; if it is not, remove the lock and run again",
+    ],
+    [
+      "a process with its number is running as another user",
+      {},
+      denied,
+      "and a process with that number is running on this computer",
+    ],
+    [
+      "whether its process runs cannot be told",
+      {},
+      unclear,
+      "whether it is running cannot be told (EINVAL): if that run has stopped, remove the lock and run again",
+    ],
+    [
+      "it was taken on another computer",
+      { host: "elsewhere" },
+      gone,
+      `held by process 4242 on elsewhere ${since}, another computer: if that run has stopped, remove the lock and run again`,
+    ],
+    ["its pid is 0", { pid: 0 }, gone, "is there but is not one this tool makes"],
+    ["its pid is negative", { pid: -1 }, gone, "is there but is not one this tool makes"],
+    ["its pid is not whole", { pid: 1.5 }, gone, "is there but is not one this tool makes"],
+    ["its pid is too large", { pid: 2 ** 60 }, gone, "is there but is not one this tool makes"],
+    ["it has another key", { extra: 1 }, gone, "is there but is not one this tool makes"],
+  ])(
+    "stops with 2, sending nothing and leaving the lock, when %s, and says so",
+    async (_what, fields, kill, message) => {
+      const requests = stubModel();
+      const text = writeLock(fields);
+      const ran = await runCli(tagArgs(path), { system: { kill } });
+      expect(ran.code).toBe(2);
+      expect(ran.stderr).toContain(`text-tagger: ${lockPath} `);
+      expect(ran.stderr).toContain(message);
+      expect(requests).toEqual([]);
+      expect(readText(lockPath)).toBe(text);
+    },
+  );
+
+  it("says a lock that is not JSON is not one it makes, and leaves it", async () => {
+    stubModel();
+    writeFileSync(lockPath, "{");
+    const ran = await runCli(tagArgs(path), { system: { kill: gone } });
     expect(ran.code).toBe(2);
-    expect(ran.stderr).toContain(message);
+    expect(ran.stderr).toContain(`${lockPath} is there but is not one this tool makes`);
+    expect(readText(lockPath)).toBe("{");
+  });
+
+  it("refuses --unlock, which it no longer takes", async () => {
+    const requests = stubModel();
+    writeLock({});
+    const ran = await runCli(tagArgs(path, "--unlock"), { system: { kill: gone } });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain("Unknown option '--unlock'");
     expect(requests).toEqual([]);
-    expect(readText(lockPath)).toBe(text);
-    expect(names()).not.toContain("out.unlock");
-  });
-
-  it("--unlock refuses when it cannot tell whether the process runs", async () => {
-    writeLock({});
-    const ran = await runCli(tagArgs(path, "--unlock"), {
-      system: {
-        kill: () => {
-          throw failWith("EPERM");
-        },
-      },
-    });
-    expect(ran.code).toBe(2);
-    expect(ran.stderr).toContain("cannot tell whether process 4242");
     expect(existsSync(lockPath)).toBe(true);
   });
 
-  it("--unlock removes a lock whose process has gone, and the run goes on", async () => {
+  it("goes on once the lock is removed by hand", async () => {
     const requests = stubModel();
     writeLock({});
-    const ran = await runCli(tagArgs(path, "--unlock"), { system: { kill: gone } });
-    expect(ran.code).toBe(0);
+    expect((await runCli(tagArgs(path), { system: { kill: gone } })).code).toBe(2);
+    rmSync(lockPath);
+    expect((await runCli(tagArgs(path))).code).toBe(0);
     expect(requests).toHaveLength(9);
-    expect(names()).not.toContain("out.lock");
-    expect(names()).not.toContain("out.unlock");
-  });
-
-  it("stops a second --unlock while one is running", async () => {
-    writeLock({});
-    writeFileSync(path("out.unlock"), "someone's");
-    const ran = await runCli(tagArgs(path, "--unlock"), { system: { kill: gone } });
-    expect(ran.code).toBe(2);
-    expect(ran.stderr).toContain("another --unlock is running");
-    expect(readText(path("out.unlock"))).toBe("someone's");
-    expect(existsSync(lockPath)).toBe(true);
   });
 
   it("has all its content the moment it has its name", async () => {
@@ -193,30 +211,6 @@ describe("the lock", () => {
     const ran = await runCli(tagArgs(path), { fs });
     expect(ran.code).toBe(2);
     expect(ran.stderr).toContain("may not support hard links");
-  });
-
-  it("ends with 1 when the unlock's own lock cannot be removed", async () => {
-    stubModel();
-    const guardPath = path("out.unlock");
-    const fs = hookedFs({
-      before: (call, at) => {
-        if (call === "unlink" && at === guardPath) throw failWith("EACCES");
-      },
-    });
-    const ran = await runCli(tagArgs(path, "--unlock"), { fs });
-    expect(ran.code).toBe(1);
-    expect(ran.stderr).toContain(`cannot remove the lock ${guardPath} (EACCES)`);
-    expect(existsSync(guardPath)).toBe(true);
-    expect(existsSync(lockPath)).toBe(false);
-    expect(existsSync(path("out.csv"))).toBe(true);
-  });
-
-  it("leaves alone an unlock's lock it did not take", async () => {
-    stubModel();
-    writeFileSync(path("out.unlock"), "someone's");
-    const ran = await runCli(tagArgs(path));
-    expect(ran.code).toBe(0);
-    expect(readText(path("out.unlock"))).toBe("someone's");
   });
 
   it("leaves its lock when the lock cannot be read at the end, says so and ends with 1", async () => {
@@ -579,34 +573,9 @@ describe("signals", () => {
     const ran = await runCli(tagArgs(path), { fs, signals });
     expect(sent).toBe(true);
     expect(ran.code).toBe(143);
-    expect(ran.stderr).toContain(`stopped at once: the lock ${lockPath} is left`);
+    expect(ran.stderr).toContain(`stopped at once: the lock ${lockPath} is left: remove it before the next run`);
     await settle();
     expect(existsSync(lockPath)).toBe(true);
-  });
-
-  it("names the --unlock lock as maybe left when the second signal comes while --unlock holds it", async () => {
-    stubModel();
-    writeLock({});
-    const guardPath = path("out.unlock");
-    const signals = signalSource();
-    let sent = false;
-    const fs = hookedFs({
-      before: (call, at) => {
-        if (!sent && call === "readFile" && at === lockPath && existsSync(guardPath)) {
-          sent = true;
-          signals.send("SIGINT");
-          signals.send("SIGINT");
-        }
-      },
-    });
-    const ran = await runCli(tagArgs(path, "--unlock"), { fs, signals, system: { kill: gone } });
-    expect(sent).toBe(true);
-    expect(ran.code).toBe(130);
-    expect(ran.stderr).toContain(
-      `stopped at once: the --unlock lock ${guardPath} may be left: if no --unlock is running, remove it by hand`,
-    );
-    await settle();
-    expect(existsSync(guardPath)).toBe(true);
   });
 
   it("says the lock may be left when the second signal comes while it is being made", async () => {
@@ -626,7 +595,7 @@ describe("signals", () => {
     expect(sent).toBe(true);
     expect(ran.code).toBe(130);
     expect(ran.stderr).toContain(
-      `stopped at once: the lock ${lockPath} may be left; if it is, run again with --unlock`,
+      `stopped at once: the lock ${lockPath} may be left: if it is, remove it before the next run`,
     );
     await settle();
   });
@@ -675,7 +644,7 @@ describe("signals", () => {
       expect(sent).toBe(true);
       expect(ran.code).toBe(143);
       expect(ran.stderr).toContain(
-        `stopped at once: the lock ${lockPath} may be left; if it is, run again with --unlock`,
+        `stopped at once: the lock ${lockPath} may be left: if it is, remove it before the next run`,
       );
       await settle();
       expect(existsSync(lockPath)).toBe(left);
@@ -718,9 +687,9 @@ describe("signals", () => {
     });
     const ran = await runCli(tagArgs(path), { fs, signals });
     expect(ran.code).toBe(signal ? 130 : 1);
-    expect(ran.stderr).toContain("run again with --unlock");
+    expect(ran.stderr).toContain("check its last line, then remove the lock and run again");
     expect(existsSync(lockPath)).toBe(true);
-    // The next run stops on the lock until --unlock is given.
+    // The next run stops on the lock until it is removed by hand.
     expect((await runCli(tagArgs(path))).code).toBe(2);
   });
 });
@@ -729,7 +698,7 @@ describe("temporary files", () => {
   it("does not write through or remove a file that has the temporary file's name", async () => {
     stubModel();
     writeFileSync(path("victim.txt"), "kept");
-    const ids = ["lock-token", "guard-token", "lock-temp"];
+    const ids = ["lock-token", "lock-temp"];
     const uuid = (): string => ids.shift() ?? "fixed";
     symlinkSync(path("victim.txt"), path("out.csv.fixed.tmp"));
     const ran = await runCli(tagArgs(path), { system: { uuid } });
@@ -742,9 +711,7 @@ describe("temporary files", () => {
   it("leaves none after a run that ends with 0", async () => {
     stubModel();
     expect((await runCli(tagArgs(path))).code).toBe(0);
-    expect(
-      names().filter((name) => name.endsWith(".tmp") || name.endsWith(".lock") || name.endsWith(".unlock")),
-    ).toEqual([]);
+    expect(names().filter((name) => name.endsWith(".tmp") || name.endsWith(".lock"))).toEqual([]);
   });
 });
 

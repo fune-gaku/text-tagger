@@ -488,7 +488,7 @@ class Running {
       );
       if (this.#rollbackFailed) {
         warn(
-          `text-tagger: the state file ${path} could not be put back after that (${errorCode(undone)}): check its last line, then run again with --unlock`,
+          `text-tagger: the state file ${path} could not be put back after that (${errorCode(undone)}): check its last line, then remove the lock and run again`,
         );
       }
       return false;

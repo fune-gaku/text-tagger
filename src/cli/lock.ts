@@ -1,7 +1,7 @@
 // The lock beside the output: one run at a time on one state file. It is made whole in one step
 // (written to a temporary file, then linked to its name), so it is never seen half-written.
-// --unlock takes a second lock first, so two unlocks cannot overlap, and removes the lock only when
-// it can tell its process has gone: on this computer, with kill(pid, 0) answering ESRCH.
+// The tool never removes a lock it did not take: when one is there, it says whose it is and, on
+// this computer, whether a process with that number is running, and the person removes it.
 import { type Disk, type FileSystem, createByLink, errorCode, isCode } from "./disk.ts";
 
 export type LockInfo = { pid: number; host: string; startedAt: string; token: string };
@@ -76,49 +76,29 @@ export async function releaseLock(
 }
 
 /**
- * --unlock: removes the lock at lockPath when its process has gone. Returns why it will not, or
- * null when the lock is gone (or was not there). The unlock's own lock at guardPath is held
- * meanwhile, and released before returning; released is called once it is gone.
+ * Why the run cannot start, for the person who decides whether to remove the lock: whose it is
+ * and, on this computer, whether a process with its number is running (kill(pid, 0)). Nothing is
+ * removed.
  */
-export async function unlock(
-  disk: Disk,
-  host: Host,
-  paths: { lock: string; guard: string },
-  guard: LockInfo,
-  released: () => void = () => undefined,
-): Promise<string | null> {
-  if ((await takeLock(disk, paths.guard, guard)) === "held") {
-    return `another --unlock is running for this output (if none is, remove ${paths.guard} by hand)`;
+export function describeHolder(host: Host, path: string, holder: LockInfo | "missing" | "unreadable"): string {
+  if (holder === "missing") return `${path} was held by another run, which has just ended: run again`;
+  if (holder === "unreadable") {
+    return `${path} is there but is not one this tool makes: check it, and remove it if no run is using this output`;
+  }
+  const who = `process ${String(holder.pid)} on ${holder.host} since ${holder.startedAt}`;
+  if (holder.host !== host.hostname()) {
+    return `${path} is held by ${who}, another computer: if that run has stopped, remove the lock and run again`;
   }
   try {
-    return await disk.queue.run(async () => {
-      const found = await readLock(disk.fs, paths.lock);
-      if (found === "missing") return null;
-      if (found === "unreadable")
-        return `the lock ${paths.lock} is not one this tool makes: check it, and remove it by hand`;
-      if (found.host !== host.hostname()) {
-        return `the lock ${paths.lock} was taken on another computer (${found.host}): remove it there, or by hand`;
-      }
-      try {
-        host.kill(found.pid, 0);
-        return `process ${String(found.pid)}, which holds the lock ${paths.lock}, is still running`;
-      } catch (error) {
-        if (!isCode(error, "ESRCH")) {
-          return `cannot tell whether process ${String(found.pid)}, which holds the lock ${paths.lock}, is running (${errorCode(error)})`;
-        }
-      }
-      await disk.fs.unlink(paths.lock);
-      return null;
-    });
-  } finally {
-    // When this fails, the run's cleanup tries again and says so.
-    await disk.queue
-      .run(() => releaseLock(disk.fs, paths.guard, guard.token))
-      .then(
-        (outcome) => {
-          if (outcome === "gone") released();
-        },
-        () => undefined,
-      );
+    host.kill(holder.pid, 0);
+  } catch (error) {
+    if (isCode(error, "ESRCH")) {
+      return `${path} is held by ${who}, and no process with that number is running on this computer: that run has stopped; remove the lock and run again`;
+    }
+    // EPERM: there is such a process, which this user may not signal.
+    if (!isCode(error, "EPERM")) {
+      return `${path} is held by ${who}; whether it is running cannot be told (${errorCode(error)}): if that run has stopped, remove the lock and run again`;
+    }
   }
+  return `${path} is held by ${who}, and a process with that number is running on this computer: if it is that run, wait for it to end; if it is not, remove the lock and run again`;
 }

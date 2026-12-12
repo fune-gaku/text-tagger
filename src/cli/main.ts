@@ -35,7 +35,7 @@ import {
   replaceFile,
 } from "./disk.ts";
 import { type FileStore, StateFileError, type StoreRow, openFileStore } from "./file-store.ts";
-import { type Host, type LockInfo, readLock, releaseLock, takeLock, unlock } from "./lock.ts";
+import { type Host, type LockInfo, describeHolder, readLock, releaseLock, takeLock } from "./lock.ts";
 import { type AxisRun, outputRows, runRecord } from "./output.ts";
 import { ownVersion, packageVersions } from "./versions.ts";
 
@@ -45,7 +45,7 @@ export const USAGE = `Usage:
                   [--encoding utf-8|shift_jis] [--model <name>] [--agent <name>] [--method bprime|a]
                   [--evidence none|position|text] [--rejudge new|all] [--batch <n>]
                   [--max-attempts <n>] [--concurrency <n>] [--id <column>] [--text <column>]...
-                  [--yes] [--unlock]
+                  [--yes]
   text-tagger --help | --version
 
 tag sends each row's text to the model with OPENAI_API_KEY, keeps what it finds in
@@ -92,7 +92,6 @@ const OPTIONS = {
   id: { type: "string" },
   text: { type: "string", multiple: true },
   yes: { type: "boolean" },
-  unlock: { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean" },
 } as const;
@@ -312,7 +311,7 @@ function debugLogging(): boolean {
   return (process.env.OPENAI_LOG ?? "").trim().toLowerCase() === "debug";
 }
 
-type Paths = { out: string; state: string; lock: string; guard: string; run: string; cutPrefix: string };
+type Paths = { out: string; state: string; lock: string; run: string; cutPrefix: string };
 
 /** A file's identity: its device and inode when it exists, else its folder's real path and its name. */
 async function identity(fs: FileSystem, path: string): Promise<string> {
@@ -343,7 +342,6 @@ async function planPaths(
     out: join(folder, name),
     state: `${base}.state.jsonl`,
     lock: `${base}.lock`,
-    guard: `${base}.unlock`,
     run: `${base}.run.json`,
     cutPrefix: `${base}.state`,
   };
@@ -354,7 +352,6 @@ async function planPaths(
     ["--out", paths.out],
     ["the state file", paths.state],
     ["the lock", paths.lock],
-    ["the unlock lock", paths.guard],
     ["the run record", paths.run],
   ];
   const seen = new Map<string, string>();
@@ -600,7 +597,6 @@ class TagRun {
   readonly #options: TagRunOptions;
   readonly #disk: Disk;
   readonly #token: string;
-  readonly #guardToken: string;
   #store: FileStore | undefined;
   #signal: Signal | undefined;
   #abandoned = false;
@@ -615,10 +611,6 @@ class TagRun {
   #releasing = false;
   /** The state file has been closed (by the cleanup, or by the work when the cleanup came first). */
   #storeClosed = false;
-  /** This run ran --unlock, which takes the unlock's own lock. */
-  #guarded = false;
-  /** The unlock's own lock has been released. */
-  #guardFreed = false;
   /**
    * The cleanup did not end as it should: a lock of this run's is still there (kept on purpose, or
    * it could not be removed), the state file could not be closed, or a temporary file could not be
@@ -634,7 +626,6 @@ class TagRun {
     this.#options = options;
     this.#disk = createDisk(options.system.fs, () => options.system.uuid());
     this.#token = options.system.uuid();
-    this.#guardToken = options.system.uuid();
     this.#stopped = new Promise((resolveStop) => {
       this.#stop = resolveStop;
     });
@@ -668,12 +659,9 @@ class TagRun {
       this.#abandoned = true;
       const { paths } = this.#options;
       const left: string[] = [];
-      if (this.#guarded && !this.#guardFreed) {
-        left.push(`the --unlock lock ${paths.guard} may be left: if no --unlock is running, remove it by hand`);
-      }
-      if (this.#locked && !this.#releasing) left.push(`the lock ${paths.lock} is left; run again with --unlock`);
+      if (this.#locked && !this.#releasing) left.push(`the lock ${paths.lock} is left: remove it before the next run`);
       else if (this.#taking || this.#releasing) {
-        left.push(`the lock ${paths.lock} may be left; if it is, run again with --unlock`);
+        left.push(`the lock ${paths.lock} may be left: if it is, remove it before the next run`);
       }
       this.#say(left.length === 0 ? "stopped at once" : `stopped at once: ${left.join("; ")}`);
       this.#stop(code);
@@ -711,9 +699,6 @@ class TagRun {
       if (this.#abandoned) {
         this.#cleanupFailed = this.#locked;
         return;
-      }
-      if (this.#guarded && !this.#guardFreed) {
-        this.#guardFreed = await this.#release(paths.guard, this.#guardToken, () => !this.#abandoned);
       }
       if (this.#store?.rollbackFailed === true) {
         this.#say(`the lock ${paths.lock} is left, as the state file may need checking`);
@@ -788,20 +773,6 @@ class TagRun {
       startedAt: system.now().toISOString(),
       token,
     });
-    if (flags.unlock === true) {
-      this.#guarded = true;
-      const refused = await onFile(
-        "check the lock",
-        paths.lock,
-        unlock(disk, system, { lock: paths.lock, guard: paths.guard }, info(this.#guardToken), () => {
-          this.#guardFreed = true;
-        }),
-      );
-      if (refused !== null) {
-        this.#say(refused);
-        return this.#ended(2);
-      }
-    }
     this.#taking = true;
     const taken = await onFile("make the lock", paths.lock, takeLock(disk, paths.lock, info(this.#token))).finally(
       () => {
@@ -811,11 +782,7 @@ class TagRun {
     this.#locked = taken === "taken";
     if (taken === "held") {
       const holder = await readLock(disk.fs, paths.lock).catch(() => "unreadable" as const);
-      const who =
-        typeof holder === "string"
-          ? "another run"
-          : `process ${String(holder.pid)} on ${holder.host} since ${holder.startedAt}`;
-      this.#say(`${paths.lock} is held by ${who}: if that run has stopped, run again with --unlock`);
+      this.#say(describeHolder(system, paths.lock, holder));
       return this.#ended(2);
     }
     this.#store = await onFile(
