@@ -464,17 +464,22 @@ class Running {
       return true;
     } catch (error) {
       this.#failed = true;
-      const { path, warn } = this.#options;
-      warn(
-        `text-tagger: cannot write the state file ${path} (${errorCode(error)}): nothing more is recorded in this run`,
-      );
+      // The file is put back, and whether that worked recorded, before anything is said.
+      let undone: unknown = null;
       try {
         await this.#handle.truncate(before);
         await this.#handle.sync();
       } catch (undo) {
         this.#rollbackFailed = true;
+        undone = undo;
+      }
+      const { path, warn } = this.#options;
+      warn(
+        `text-tagger: cannot write the state file ${path} (${errorCode(error)}): nothing more is recorded in this run`,
+      );
+      if (this.#rollbackFailed) {
         warn(
-          `text-tagger: the state file ${path} could not be put back after that (${errorCode(undo)}): check its last line, then run again with --unlock`,
+          `text-tagger: the state file ${path} could not be put back after that (${errorCode(undone)}): check its last line, then run again with --unlock`,
         );
       }
       return false;

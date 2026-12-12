@@ -16,19 +16,20 @@ const EXIT_CODES: Record<Signal, number> = { SIGINT: 130, SIGTERM: 143 };
 /**
  * Runs main with the process's streams and signals, then exits with its code once the streams
  * have been written out. While main runs, a signal goes to the listeners main registered; with none
- * (before tag takes its lock, or during validate) it ends the process at once. Once main has
- * returned, a signal also ends the process at once, with the signal's code.
+ * (before tag takes its lock, or during validate) it ends the process at once, and so does a second
+ * signal, after main's listeners have had it. Once main has returned, a signal also ends the
+ * process at once, with the signal's code.
  */
 export async function runProcess(proc: Proc, run: (args: readonly string[], io: Io) => Promise<number>): Promise<void> {
   const listeners: ((signal: Signal) => void)[] = [];
   let returned = false;
+  let received = 0;
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     proc.on(signal, () => {
-      if (returned || listeners.length === 0) {
-        proc.exit(EXIT_CODES[signal]);
-        return;
-      }
-      for (const listener of listeners) listener(signal);
+      received += 1;
+      if (!returned) for (const listener of listeners) listener(signal);
+      // A second signal stops at once, without waiting for the streams to be written out.
+      if (returned || listeners.length === 0 || received > 1) proc.exit(EXIT_CODES[signal]);
     });
   }
   const code = await run(proc.argv.slice(2), {

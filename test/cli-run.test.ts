@@ -293,6 +293,39 @@ describe("the lock", () => {
 });
 
 describe("what fails around the run", () => {
+  it("cleans up and releases the lock when standard output and error throw on every write", async () => {
+    stubModel();
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "open" && at === statePath) throw failWith("EACCES");
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs, failingStreams: true });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain(`cannot open the state file ${statePath} (EACCES)`);
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
+  it("puts the state file back and releases the lock after a failed fsync when standard error throws", async () => {
+    stubModel();
+    let failed = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (!failed && call === "sync" && at === statePath && readEvents(statePath).length > 3) {
+          failed = true;
+          throw failWith("EIO");
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs, failingStreams: true });
+    expect(failed).toBe(true);
+    expect(ran.code).toBe(1);
+    expect(existsSync(lockPath)).toBe(false);
+    // The next run reads the state file back whole and finishes the rest.
+    stubModel();
+    expect((await runCli(tagArgs(path))).code).toBe(0);
+  });
+
   it("ends with 1 when the state file cannot be closed", async () => {
     stubModel();
     const fs = hookedFs({

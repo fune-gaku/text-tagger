@@ -102,7 +102,8 @@ type Flags = ReturnType<typeof parseArgs<{ options: typeof OPTIONS; allowPositio
 const VALIDATE_FLAGS = new Set(["settings", "help"]);
 
 /** Runs the command line and returns the exit code. */
-export async function runCommand(args: readonly string[], io: Io, system: System): Promise<number> {
+export async function runCommand(args: readonly string[], given: Io, system: System): Promise<number> {
+  const io: Io = { ...given, stdout: unfailing(given.stdout), stderr: unfailing(given.stderr) };
   try {
     return await command(args, io, system);
   } catch (error) {
@@ -110,6 +111,22 @@ export async function runCommand(args: readonly string[], io: Io, system: System
     io.stderr.write(`text-tagger: ${describe(error)}\n`);
     return 2;
   }
+}
+
+/**
+ * The stream, but a write that throws is dropped: what the run prints never stops it from
+ * putting the state file back, closing it or releasing the lock.
+ */
+function unfailing(stream: Io["stdout"]): Io["stdout"] {
+  return {
+    write(text) {
+      try {
+        return stream.write(text);
+      } catch {
+        return false;
+      }
+    },
+  };
 }
 
 async function command(args: readonly string[], io: Io, system: System): Promise<number> {

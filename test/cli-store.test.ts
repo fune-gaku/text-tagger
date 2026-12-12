@@ -31,13 +31,17 @@ async function rows(): Promise<StoreRow[]> {
   return [await row("r1", "Good cake."), await row("r2", "Slow service."), await row("r3", "Again.")];
 }
 
-async function open(fs: FileSystem = hookedFs(), given?: StoreRow[]): Promise<FileStore> {
+async function open(
+  fs: FileSystem = hookedFs(),
+  given?: StoreRow[],
+  warn: (line: string) => void = (line) => warnings.push(line),
+): Promise<FileStore> {
   return openFileStore({
     disk: createDisk(fs),
     path: statePath,
     cutPrefix: folder.path("out.state"),
     rows: given ?? (await rows()),
-    warn: (line) => warnings.push(line),
+    warn,
   });
 }
 
@@ -454,6 +458,32 @@ describe("appending", () => {
     const next = await open();
     expect((await next.claim(REQUEST)).map((each) => each.id)).toEqual(["r1", "r2", "r3"]);
     await next.close();
+  });
+
+  it("takes the write back before it says anything, so a warning that throws does not stop it", async () => {
+    let failSync = false;
+    const fs = hookedFs({
+      before: (name, path) => {
+        if (failSync && name === "sync" && path === statePath) {
+          failSync = false;
+          throw failWith("EIO");
+        }
+      },
+    });
+    const store = await open(fs, undefined, () => {
+      throw new Error("made-up EPIPE");
+    });
+    // Only the append's fsync fails; the one after the cut back works.
+    const [first] = await store.claim({ ...REQUEST, batch: 1 });
+    const given = await rows();
+    if (first === undefined || given[0] === undefined) throw new Error("no row");
+    const size = readFileSync(statePath).length;
+    failSync = true;
+    await store.write({ axis: "topic", id: "r1", attempt: first.attempt }, success(given[0])).catch(() => "threw");
+    failSync = false;
+    expect(readFileSync(statePath).length).toBe(size);
+    expect(store.rollbackFailed).toBe(false);
+    await store.close();
   });
 
   it("says the lock is to stay when the write cannot be taken back either", async () => {

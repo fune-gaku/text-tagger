@@ -49,26 +49,35 @@ describe("runProcess", () => {
     expect(proc.exits).toEqual([1]);
   });
 
-  it("gives a signal to main's listeners while main runs, and ends at once when it has none", async () => {
+  it("ends at once on a signal while main runs with no listener", async () => {
+    const proc = fakeProcess();
+    let finish: (code: number) => void = () => undefined;
+    const running = runProcess(proc, () => new Promise<number>((resolve) => (finish = resolve)));
+    proc.send("SIGTERM");
+    expect(proc.exits).toEqual([143]);
+    finish(0);
+    await running;
+  });
+
+  it("gives the first signal to main's listeners, and ends at once on the second after they have it", async () => {
     const proc = fakeProcess();
     const heard: Signal[] = [];
     let finish: (code: number) => void = () => undefined;
-    let listen: (() => void) | undefined;
     const running = runProcess(
       proc,
       (_args, io: Io) =>
         new Promise<number>((resolve) => {
+          io.signals?.on((signal) => heard.push(signal));
           finish = resolve;
-          listen = () => io.signals?.on((signal) => heard.push(signal));
         }),
     );
-    proc.send("SIGTERM");
-    expect(proc.exits).toEqual([143]);
-    listen?.();
     proc.send("SIGINT");
     expect(heard).toEqual(["SIGINT"]);
+    expect(proc.exits).toEqual([]);
+    proc.send("SIGTERM");
+    expect(heard).toEqual(["SIGINT", "SIGTERM"]);
     expect(proc.exits).toEqual([143]);
-    finish(0);
+    finish(143);
     await running;
   });
 

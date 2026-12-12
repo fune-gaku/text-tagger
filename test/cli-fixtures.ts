@@ -200,6 +200,8 @@ export type RunOptions = {
   fs?: FileSystem;
   signals?: Io["signals"];
   system?: Partial<System>;
+  /** Standard output and error throw on every write (what was written is still kept). */
+  failingStreams?: boolean;
 };
 
 /** Runs the command in the folder's terms and collects its output. */
@@ -211,8 +213,18 @@ export function runCli(args: readonly string[], options: RunOptions = {}): Promi
   });
   const io: Io = {
     stdin,
-    stdout: { write: (text: string) => (stdout += text) },
-    stderr: { write: (text: string) => (stderr += text) },
+    stdout: {
+      write: (text: string) => {
+        stdout += text;
+        if (options.failingStreams === true) throw new Error("made-up EPIPE");
+      },
+    },
+    stderr: {
+      write: (text: string) => {
+        stderr += text;
+        if (options.failingStreams === true) throw new Error("made-up EPIPE");
+      },
+    },
   };
   if (options.signals !== undefined) io.signals = options.signals;
   const system: System = { ...nodeSystem, ...options.system, fs: options.fs ?? options.system?.fs ?? nodeFileSystem };
