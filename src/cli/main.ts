@@ -445,7 +445,7 @@ function plural(count: number, one: string, many: string): string {
 
 function countsLine(counts: Counts, exhausted: number): string {
   return [
-    `${String(counts.claimed)} sent`,
+    `${String(counts.claimed)} judged`,
     `${String(counts.succeeded)} succeeded`,
     `${String(counts.failed)} failed`,
     `${String(counts.stale)} stale`,
@@ -799,7 +799,7 @@ class TagRun {
         return this.#ended(2);
       }
       io.stderr.write(
-        `text-tagger: send up to ${plural(planned, "request", "requests")} (${plural(rows.length, "row", "rows")} × ${plural(definition.axes.length, "axis", "axes")}) to ${settings.model}? [y/N] `,
+        `text-tagger: send up to ${plural(planned, "judgment", "judgments")} (${plural(rows.length, "row", "rows")} × ${plural(definition.axes.length, "axis", "axes")}) to ${settings.model}, one request each (the SDK may retry a request that fails)? [y/N] `,
       );
       const answer = ((await readLine(io.stdin)) ?? "").trim().toLowerCase();
       if (answer !== "y" && answer !== "yes") {

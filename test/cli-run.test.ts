@@ -690,7 +690,7 @@ describe("between passes and across runs", () => {
       tagArgs(path).filter((arg) => arg !== "--yes"),
       { stdin: "y\n", tty: true },
     );
-    expect(ran.stderr).toContain(`send up to ${String(left)} ${left === 1 ? "request" : "requests"} (3 rows`);
+    expect(ran.stderr).toContain(`send up to ${String(left)} ${left === 1 ? "judgment" : "judgments"} (3 rows`);
     expect(ran.code).toBe(0);
     expect(requests).toHaveLength(left);
   });

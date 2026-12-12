@@ -137,7 +137,7 @@ describe("tag: one run", () => {
     // No column name, no text.
     expect(JSON.stringify(record)).not.toContain('"review"');
     expect(JSON.stringify(record)).not.toContain("cake");
-    expect(ran.stdout).toContain("3 rows × 3 axes: 9 sent, 9 succeeded, 0 failed");
+    expect(ran.stdout).toContain("3 rows × 3 axes: 9 judged, 9 succeeded, 0 failed");
     expect(readdirSync(folder.dir).sort()).toEqual(
       ["def.yaml", "in.csv", "out.csv", "out.run.json", "out.state.jsonl", "settings.yaml"].sort(),
     );
@@ -220,7 +220,9 @@ describe("tag: the question", () => {
     const requests = stubModel();
     const args = tagArgs(path).filter((arg) => arg !== "--yes");
     const ran = await runCli(args, { stdin: "y\n", tty: true });
-    expect(ran.stderr).toContain("send up to 9 requests (3 rows × 3 axes) to a-model? [y/N]");
+    expect(ran.stderr).toContain(
+      "send up to 9 judgments (3 rows × 3 axes) to a-model, one request each (the SDK may retry a request that fails)? [y/N]",
+    );
     expect(ran.code).toBe(0);
     expect(requests).toHaveLength(9);
   });

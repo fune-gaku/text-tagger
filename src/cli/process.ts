@@ -1,0 +1,51 @@
+// The process around main: the signals it gets, and the exit once the streams are written out.
+import type { Io, Signal } from "./main.ts";
+
+/** The parts of a Node process this uses: process itself in the command, a stand-in in tests. */
+export type Proc = {
+  argv: readonly string[];
+  stdin: Io["stdin"];
+  stdout: { write(text: string, done?: () => void): unknown };
+  stderr: { write(text: string, done?: () => void): unknown };
+  on(signal: Signal, handler: () => void): unknown;
+  exit(code: number): void;
+};
+
+const EXIT_CODES: Record<Signal, number> = { SIGINT: 130, SIGTERM: 143 };
+
+/**
+ * Runs main with the process's streams and signals, then exits with its code once the streams
+ * have been written out. While main runs, a signal goes to the listeners main registered; with none
+ * (before tag takes its lock, or during validate) it ends the process at once. Once main has
+ * returned, a signal also ends the process at once, with the signal's code.
+ */
+export async function runProcess(proc: Proc, run: (args: readonly string[], io: Io) => Promise<number>): Promise<void> {
+  const listeners: ((signal: Signal) => void)[] = [];
+  let returned = false;
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    proc.on(signal, () => {
+      if (returned || listeners.length === 0) {
+        proc.exit(EXIT_CODES[signal]);
+        return;
+      }
+      for (const listener of listeners) listener(signal);
+    });
+  }
+  const code = await run(proc.argv.slice(2), {
+    stdin: proc.stdin,
+    stdout: proc.stdout,
+    stderr: proc.stderr,
+    signals: {
+      on(listener) {
+        listeners.push(listener);
+      },
+    },
+  });
+  returned = true;
+  // Requests still on their way after a signal are dropped: the process ends here.
+  proc.stdout.write("", () => {
+    proc.stderr.write("", () => {
+      proc.exit(code);
+    });
+  });
+}
