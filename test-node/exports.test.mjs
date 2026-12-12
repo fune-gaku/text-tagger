@@ -28,6 +28,7 @@ test("the main entry exports these values and no others", async () => {
     "openAttempt",
     "parseDefinition",
     "parseSettings",
+    "preparePrompts",
     "recordOutcome",
     "renderAgent",
     "runTagging",
@@ -42,5 +43,6 @@ test("the main entry exports these values and no others", async () => {
 
 test("the cli entry resolves through the exports map", async () => {
   const cli = await import("@fune-gaku/text-tagger/cli");
+  assert.deepEqual(Object.keys(cli).sort(), ["USAGE", "main"]);
   assert.equal(typeof cli.main, "function");
 });

@@ -3,7 +3,15 @@
 // made up (tagging-fixtures.ts); test/openai-agent.test.ts runs the real openAIAgent.
 import { GraphAI, GraphAILogger } from "graphai";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TaggingError, runTagging, type ClaimedRow, type Outcome, type Store, type WriteTarget } from "../src/index.ts";
+import {
+  TaggingError,
+  preparePrompts,
+  runTagging,
+  type ClaimedRow,
+  type Outcome,
+  type Store,
+  type WriteTarget,
+} from "../src/index.ts";
 import { TOPIC_AXIS } from "./fixtures.ts";
 import {
   COUNT_KEYS,
@@ -479,6 +487,28 @@ describe("the counts", () => {
     const store: Store = { claim: (request) => inner.claim(request), write: async () => Promise.resolve("stale") };
     const summary = await pass(mockSend(), store);
     expect(summary.totals).toMatchObject({ claimed: 9, succeeded: 0, failed: 0, stale: 9 });
+  });
+});
+
+describe("preparePrompts", () => {
+  it("gives each axis the key, the texts and the answer type that a pass uses", async () => {
+    const settings = settingsWith();
+    const prompts = await preparePrompts(DEFINITION, settings);
+    expect(prompts.map((prompt) => prompt.axis)).toEqual(["topic", "mood", "visit"]);
+    const send = mockSend();
+    const result = await pass(send, await memory([RECORDS[0]]), settings);
+    expect(prompts.map((prompt) => prompt.key)).toEqual(result.axes.map((axis) => axis.key));
+    const topic = prompts[0];
+    const sent = send.calls.find((call) => call.axis === "topic");
+    expect(topic?.system).toBe(sent?.system);
+    // The user text is a template: the row's text goes in its place when a row is sent.
+    expect(topic?.user.replace("${text}", sent?.text ?? "")).toBe(sent?.prompt);
+    expect(topic?.answerType).toMatchObject({ name: ANY_STRING, strict: true });
+  });
+
+  it("refuses what runTagging refuses, before running a graph", async () => {
+    const error = await caught(preparePrompts({ ...DEFINITION, axes: [] }, settingsWith()));
+    expect(error).toBeInstanceOf(TaggingError);
   });
 });
 

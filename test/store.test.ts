@@ -16,6 +16,15 @@ import {
 const TAGS = [{ name: "Food", quotes: [{ start: 0, end: 4 }] }];
 const RESULT = { key: "k1", fingerprint: "f1", tags: TAGS };
 
+/** An open attempt, by default for key k1 and text f1. */
+function opened(
+  attempt: string,
+  key = "k1",
+  fingerprint = "f1",
+): { attempt: string; key: string; fingerprint: string } {
+  return { attempt, key, fingerprint };
+}
+
 function outcome(kind: "success" | "failure", key = "k1", fingerprint = "f1"): Outcome {
   const base = { key, fingerprint, inputTokens: 1, outputTokens: 1, versions: {} };
   return kind === "success"
@@ -37,12 +46,35 @@ describe("needsJudging", () => {
     ["failed once beside an older success", { result: RESULT, ...failed(1) }, true, true],
     ["failed with another key only", failed(3, "k0"), true, true],
     ["failed with another text, judged with this one", { result: RESULT, ...failed(3, "k1", "f0") }, false, true],
-    ["open, never written", { open: "1" }, true, true],
+    ["open for this key and text, never written", { open: opened("1") }, true, true],
+    // A run that stopped while judging a row again with all: the next run with new takes it again.
+    ["open for this key and text beside a success for this text", { open: opened("1"), result: RESULT }, true, true],
+    [
+      "open for another key beside a success for this text with that key",
+      { open: opened("1", "k0"), result: { ...RESULT, key: "k0" } },
+      false,
+      true,
+    ],
+    [
+      "open for another text beside a success for this one",
+      { open: opened("1", "k1", "f0"), result: RESULT },
+      false,
+      true,
+    ],
+    // maxAttempts is checked first: lowering it on a later run stops the row, open or not.
+    ["open for this key and text, failed maxAttempts times", { open: opened("1"), ...failed(3) }, false, true],
+    [
+      "open for this key and text, failed more than a lowered maxAttempts",
+      { open: opened("1"), ...failed(2) },
+      false,
+      true,
+    ],
   ];
 
-  it.each(CASES)("%s: new %s, all %s", (_what, entry, withNew, withAll) => {
-    expect(needsJudging(entry, "k1", "f1", "new", 3)).toBe(withNew);
-    expect(needsJudging(entry, "k1", "f1", "all", 3)).toBe(withAll);
+  it.each(CASES)("%s: new %s, all %s", (what, entry, withNew, withAll) => {
+    const maxAttempts = what.includes("lowered") ? 2 : 3;
+    expect(needsJudging(entry, "k1", "f1", "new", maxAttempts)).toBe(withNew);
+    expect(needsJudging(entry, "k1", "f1", "all", maxAttempts)).toBe(withAll);
   });
 
   it("agrees with isExhausted on a failing row", () => {
@@ -57,25 +89,32 @@ describe("needsJudging", () => {
 });
 
 describe("openAttempt", () => {
-  const entry: Entry = { open: "1", result: RESULT, failures: { key: "k1", fingerprint: "f1", count: 2 } };
+  const entry: Entry = { open: opened("1"), result: RESULT, failures: { key: "k1", fingerprint: "f1", count: 2 } };
 
-  it("opens the new attempt and keeps the result and the failures with new", () => {
-    expect(openAttempt(entry, "2", "new")).toEqual({ ...entry, open: "2" });
+  it("opens the new attempt, with its key and text, and keeps the result and the failures with new", () => {
+    expect(openAttempt(entry, opened("2", "k2", "f2"), "new")).toEqual({ ...entry, open: opened("2", "k2", "f2") });
   });
 
   it("counts the failures from 0 again with all", () => {
-    expect(openAttempt(entry, "2", "all")).toEqual({ open: "2", result: RESULT });
+    expect(openAttempt(entry, opened("2"), "all")).toEqual({ open: opened("2"), result: RESULT });
   });
 
   it("opens an attempt on a row with no record", () => {
-    expect(openAttempt(undefined, "1", "new")).toEqual({ open: "1" });
+    expect(openAttempt(undefined, opened("1"), "new")).toEqual({ open: opened("1") });
+  });
+
+  it("keeps its own copy of what it was given", () => {
+    const given = opened("3");
+    const next = openAttempt(undefined, given, "new");
+    given.key = "changed";
+    expect(next.open).toEqual(opened("3"));
   });
 });
 
 describe("recordOutcome", () => {
   it.each([
     ["no attempt is open", { result: RESULT }],
-    ["another attempt is open", { open: "2", result: RESULT }],
+    ["another attempt is open", { open: opened("2"), result: RESULT }],
     ["the row has no record", undefined],
   ])("is stale and changes nothing when %s", (_what, entry) => {
     const recorded = recordOutcome(entry, "1", outcome("success", "k9", "f9"));
@@ -85,7 +124,7 @@ describe("recordOutcome", () => {
 
   it("replaces the result, clears the failures and closes the attempt on a success", () => {
     const entry: Entry = {
-      open: "1",
+      open: opened("1"),
       result: { ...RESULT, key: "k0" },
       failures: { key: "k1", fingerprint: "f1", count: 2 },
     };
@@ -93,7 +132,7 @@ describe("recordOutcome", () => {
   });
 
   it("keeps the result and counts one more failure for the same key and text", () => {
-    const entry: Entry = { open: "1", result: RESULT, failures: { key: "k1", fingerprint: "f1", count: 2 } };
+    const entry: Entry = { open: opened("1"), result: RESULT, failures: { key: "k1", fingerprint: "f1", count: 2 } };
     expect(recordOutcome(entry, "1", outcome("failure"))).toEqual({
       entry: { result: RESULT, failures: { key: "k1", fingerprint: "f1", count: 3 } },
       status: "written",
@@ -104,7 +143,7 @@ describe("recordOutcome", () => {
     ["another key", "k2", "f1"],
     ["another text", "k1", "f2"],
   ])("starts the count at 1 for %s", (_what, key, fp) => {
-    const entry: Entry = { open: "1", failures: { key: "k1", fingerprint: "f1", count: 2 } };
+    const entry: Entry = { open: opened("1"), failures: { key: "k1", fingerprint: "f1", count: 2 } };
     expect(recordOutcome(entry, "1", outcome("failure", key, fp))).toEqual({
       entry: { failures: { key, fingerprint: fp, count: 1 } },
       status: "written",
@@ -164,6 +203,12 @@ describe("fingerprint", () => {
 });
 
 describe("createMemoryStore", () => {
+  it("refuses the id column as a text column", async () => {
+    await expect(createMemoryStore([{ id: "a", review: "x" }], { id: "id", text: ["review", "id"] })).rejects.toThrow(
+      "the id column cannot be a text column",
+    );
+  });
+
   const INPUT = { id: "id", text: ["review"] };
   const SECRET = "SECRET03bdprivatevalue";
   const INHERITED: unknown = Object.create({ id: SECRET, review: SECRET });
@@ -342,7 +387,9 @@ describe("createMemoryStore", () => {
     expect(await store.write({ axis: "topic", id: "a", attempt: old?.attempt ?? "" }, outcome("success"))).toBe(
       "stale",
     );
-    expect(store.entries()[0]?.entry).toEqual({ open: current?.attempt });
+    expect(store.entries()[0]?.entry).toEqual({
+      open: opened(current?.attempt ?? "", "k1", await fingerprint("review: Cake.")),
+    });
     expect(await store.write({ axis: "topic", id: "a", attempt: current?.attempt ?? "" }, outcome("success"))).toBe(
       "written",
     );

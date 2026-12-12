@@ -4,10 +4,13 @@
 import type { Tag } from "./agents/substring.ts";
 import type { Outcome, Rejudge } from "./store.ts";
 
+/** An attempt that has been opened and not yet written: its id, and the key and text it was opened for. */
+export type OpenAttempt = { attempt: string; key: string; fingerprint: string };
+
 /** One row's record for one axis. */
 export type Entry = {
   /** The attempt that is open, if any. */
-  open?: string;
+  open?: OpenAttempt;
   /** The last success. */
   result?: { key: string; fingerprint: string; tags: Tag[] };
   /** The failures since the last success, for one key and text. */
@@ -27,8 +30,10 @@ export function isExhausted(entry: Entry | undefined, key: string, fingerprint: 
 
 /**
  * Whether the row needs judging. all: always (once a run; the store keeps track of that).
- * new: a row that failed with this key and text is tried again until maxAttempts, even when an
- * older success is kept; otherwise a success for this text (with any key) is enough.
+ * new: never once the row has failed maxAttempts times with this key and text. Otherwise an attempt
+ * left open for this key and text (a run that stopped while judging it) is tried again, even when an
+ * older success is kept; so is a row that failed with this key and text. Otherwise a success for
+ * this text (with any key) is enough.
  */
 export function needsJudging(
   entry: Entry | undefined,
@@ -38,16 +43,17 @@ export function needsJudging(
   maxAttempts: number,
 ): boolean {
   if (rejudge === "all") return true;
+  if (isExhausted(entry, key, fingerprint, maxAttempts)) return false;
+  const open = entry?.open;
+  if (open !== undefined && open.key === key && open.fingerprint === fingerprint) return true;
   const failures = entry?.failures;
-  if (failures !== undefined && failures.key === key && failures.fingerprint === fingerprint) {
-    return !isExhausted(entry, key, fingerprint, maxAttempts);
-  }
+  if (failures !== undefined && failures.key === key && failures.fingerprint === fingerprint) return true;
   return entry?.result?.fingerprint !== fingerprint;
 }
 
 /** Opens a new attempt; an attempt that was open becomes stale. all counts the failures from 0 again. */
-export function openAttempt(entry: Entry | undefined, attempt: string, rejudge: Rejudge): Entry {
-  const next: Entry = { open: attempt };
+export function openAttempt(entry: Entry | undefined, open: OpenAttempt, rejudge: Rejudge): Entry {
+  const next: Entry = { open: { attempt: open.attempt, key: open.key, fingerprint: open.fingerprint } };
   if (entry?.result !== undefined) next.result = entry.result;
   if (entry?.failures !== undefined && rejudge === "new") next.failures = entry.failures;
   return next;
@@ -63,7 +69,7 @@ export function recordOutcome(
   attempt: string,
   outcome: Outcome,
 ): { entry: Entry | undefined; status: "written" | "stale" } {
-  if (entry?.open === undefined || entry.open !== attempt) return { entry, status: "stale" };
+  if (entry?.open === undefined || entry.open.attempt !== attempt) return { entry, status: "stale" };
   if (outcome.kind === "success") {
     return {
       entry: { result: { key: outcome.key, fingerprint: outcome.fingerprint, tags: outcome.tags } },

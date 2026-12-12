@@ -9,14 +9,16 @@ here. The README holds only the title until the tool works; do not fill it in be
 A tagger: given a definition file (axes, each with choices and their descriptions), an LLM picks
 the choices that apply to each text and quotes the words in the text behind each pick. It is a
 TypeScript package built on GraphAI, with a CLI. It is under construction: the definition checks,
-the graphs and `runTagging` (one pass from code: each axis, one batch of rows from a store) are in
-place; the file store and the CLI commands arrive in the next pull requests.
+the graphs, `runTagging` (one pass from code: each axis, one batch of rows from a store) and the CLI's
+`validate` and `tag` (a CSV in, a CSV out, with a state file beside the output) are in place; the
+one-row commands (`prompt`, `check`, `next`, `submit`) arrive in the next pull request.
 
 ## Run after a change
 
 - `npm run verify`: format check, lint, type check, Vitest (`test/`), then a build and `node --test`
   (`test-node/`) on the built package, and `npm run test:pack`: the packed package installed into an
-  empty folder and run with Node and Deno (Deno 2.9 or later is needed).
+  empty folder and run with Node and Deno, and its `text-tagger` command with Node (Deno 2.9 or later
+  is needed).
 - `npm run embed` after editing `src/graphs/*.yaml`: the main entry carries the graphs as strings
   (`src/graphs/generated.ts`), and verify fails while the two differ. Raise `checkVersion` in
   `check.yaml` when the answer checks or the quote matching change.

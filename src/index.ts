@@ -18,7 +18,17 @@ export {
   parseSettings,
   settingsSchema,
 } from "./definition.ts";
-export type { Axis, Choice, Definition, Evidence, Issue, Method, Parsed, Settings } from "./definition.ts";
+export type {
+  Axis,
+  Choice,
+  Definition,
+  Evidence,
+  Issue,
+  Method,
+  Parsed,
+  Settings,
+  SettingsOverrides,
+} from "./definition.ts";
 export { answerCheckAgent } from "./agents/answer-check.ts";
 export { countAgent } from "./agents/count.ts";
 export { renderAgent } from "./agents/render.ts";
@@ -28,11 +38,20 @@ export type { Span, Tag } from "./agents/substring.ts";
 export type { Violation } from "./agents/guards.ts";
 export { storeClaimAgent } from "./agents/store-claim.ts";
 export { storeWriteAgent } from "./agents/store-write.ts";
-export { OPENAI_BASE_URL, TaggingError, runTagging } from "./run.ts";
-export type { AxisSummary, Counts, TaggingOptions, TaggingSummary } from "./run.ts";
-export type { ClaimRequest, ClaimedRow, Outcome, Rejudge, Store, WriteStatus, WriteTarget } from "./store.ts";
+export { OPENAI_BASE_URL, TaggingError, preparePrompts, runTagging } from "./run.ts";
+export type { AxisSummary, Counts, PreparedPrompt, TaggingOptions, TaggingSummary } from "./run.ts";
+export type {
+  ClaimRequest,
+  ClaimedRow,
+  ExhaustedCounter,
+  Outcome,
+  Rejudge,
+  Store,
+  WriteStatus,
+  WriteTarget,
+} from "./store.ts";
 export { isExhausted, needsJudging, openAttempt, recordOutcome } from "./rules.ts";
-export type { Entry } from "./rules.ts";
+export type { Entry, OpenAttempt } from "./rules.ts";
 export { assembleText, fingerprint } from "./text.ts";
 export { createMemoryStore } from "./memory-store.ts";
 export type { MemoryStore } from "./memory-store.ts";

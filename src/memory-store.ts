@@ -2,24 +2,24 @@
 // model for writing a store of your own. It follows the rules in rules.ts.
 import { isPlainRecord, isRecord, readLength, readList } from "./agents/guards.ts";
 import { type Entry, isExhausted, needsJudging, openAttempt, recordOutcome } from "./rules.ts";
-import type { ClaimedRow, Store } from "./store.ts";
+import type { ClaimedRow, ExhaustedCounter, Store } from "./store.ts";
 import { assembleText, fingerprint } from "./text.ts";
 
-export type MemoryStore = Store & {
-  /** Forgets which rows were tried in this run, as starting the command again would. */
-  nextRun(): void;
-  /** How many rows have failed maxAttempts times with this key and their current text. */
-  exhausted(axis: string, key: string, maxAttempts: number): Promise<number>;
-  /** A copy of every record, by axis and row. */
-  entries(): { axis: string; id: string; entry: Entry }[];
-};
+export type MemoryStore = Store &
+  ExhaustedCounter & {
+    /** Forgets which rows were tried in this run, as starting the command again would. */
+    nextRun(): void;
+    /** A copy of every record, by axis and row. */
+    entries(): { axis: string; id: string; entry: Entry }[];
+  };
 
 type Row = Omit<ClaimedRow, "attempt">;
 
 /**
  * Builds the store from records (one plain object per row) and the settings' input: the id column
- * and the text columns. Only data properties are read, so no getter runs. A record that lacks a
- * column, repeats an id or cannot be read throws, naming row numbers only.
+ * and the text columns (the id column cannot be one of them: the id is kept and shown, the text is
+ * not). Only data properties are read, so no getter runs. A record that lacks a column, repeats an
+ * id or cannot be read throws, naming row numbers only.
  */
 export async function createMemoryStore(
   records: readonly unknown[],
@@ -55,7 +55,10 @@ export async function createMemoryStore(
         if (!needsJudging(entry, request.key, row.fingerprint, request.rejudge, request.maxAttempts)) continue;
         attempts += 1;
         const attempt = String(attempts);
-        entries.set(row.id, openAttempt(entry, attempt, request.rejudge));
+        entries.set(
+          row.id,
+          openAttempt(entry, { attempt, key: request.key, fingerprint: row.fingerprint }, request.rejudge),
+        );
         tried.add(mark);
         claimed.push({ ...row, attempt, spans: row.spans.map((span) => ({ ...span })) });
       }
@@ -103,6 +106,7 @@ function readInput(input: unknown): { id: string; text: string[] } {
   ) {
     throw new Error("createMemoryStore: the input must name an id column and one or more text columns");
   }
+  if (columns.includes(id)) throw new Error("createMemoryStore: the id column cannot be a text column");
   return { id, text: columns };
 }
 
@@ -179,7 +183,7 @@ function own(record: Record<string, unknown>, key: string): unknown {
 
 function copyEntry(entry: Entry): Entry {
   const copy: Entry = {};
-  if (entry.open !== undefined) copy.open = entry.open;
+  if (entry.open !== undefined) copy.open = { ...entry.open };
   if (entry.result !== undefined) {
     copy.result = {
       ...entry.result,

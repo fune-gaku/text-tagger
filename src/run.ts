@@ -139,23 +139,96 @@ type Checked = {
   versions: Record<string, string>;
 };
 
-function checkInputs(definition: unknown, settings: unknown, options: unknown): Checked {
+/** What one axis sends: the system text, the user text's template (${text} stands for the row's text), the answer type and the key. */
+export type PreparedPrompt = { axis: string; key: string; system: string; user: string; answerType: unknown };
+
+/**
+ * Builds what each axis sends, as runTagging does: the same prompt.yaml with the same inputs, so the
+ * keys are the ones runTagging gives the store. Nothing is sent. The definition and the settings
+ * are checked as runTagging checks them, except that any agent is accepted. GraphAI's logger is
+ * set as runTagging sets it.
+ */
+export async function preparePrompts(definition: Definition, settings: Settings): Promise<PreparedPrompt[]> {
   const issues: Issue[] = [];
-  // The definition and the settings are copied once, as plain data, and only the copies are
-  // checked and used: a getter runs once, here, and cannot change a value after the check.
+  const checked = checkDefinitionAndSettings(definition, settings, issues);
+  if (issues.length > 0 || checked.definition === undefined || checked.settings === undefined) {
+    throw new TaggingError("the input is not valid", issues);
+  }
+  const { definition: copied, settings: settingsCopy } = checked;
+  GraphAILogger.setLogger(() => undefined);
+  const prompts: PreparedPrompt[] = [];
+  try {
+    for (const axis of copied.axes) {
+      const graph = new GraphAI(loadGraph(promptYaml), PROMPT_AGENTS);
+      graph.injectValue("axis", axis);
+      graph.injectValue("method", settingsCopy.method);
+      graph.injectValue("agent", settingsCopy.agent);
+      graph.injectValue("model", settingsCopy.model);
+      graph.injectValue("checkVersion", checkVersion);
+      prompts.push(readPrompt(axis.id, await graph.run()));
+    }
+  } catch (error) {
+    if (error instanceof TaggingError) throw error;
+    throw new TaggingError(`the graph stopped (${errorKind(error)})`);
+  }
+  return prompts;
+}
+
+const PROMPT_AGENTS: AgentFunctionInfoDictionary = {
+  lookupDictionaryAgent,
+  mapAgent,
+  renderAgent,
+  copyAgent,
+  arrayJoinAgent,
+  mergeObjectAgent,
+  sha256Agent,
+};
+
+function readPrompt(axis: string, results: unknown): PreparedPrompt {
+  const result = isRecord(results) ? results.result : undefined;
+  if (
+    !isRecord(result) ||
+    typeof result.key !== "string" ||
+    typeof result.system !== "string" ||
+    typeof result.user !== "string" ||
+    !isRecord(result.answerType)
+  ) {
+    throw new TaggingError("the graph returned an unexpected result");
+  }
+  return { axis, key: result.key, system: result.system, user: result.user, answerType: result.answerType };
+}
+
+/**
+ * The definition and the settings are copied once, as plain data, and only the copies are checked
+ * and used: a getter runs once, here, and cannot change a value after the check.
+ */
+function checkDefinitionAndSettings(
+  definition: unknown,
+  settings: unknown,
+  issues: Issue[],
+): { definition: Definition | undefined; settings: Settings | undefined } {
   const definitionChecked = readSafely("definition", issues, () =>
     checkDefinition(structuredClone(definition), "definition"),
   );
   if (definitionChecked?.ok === false) issues.push(...definitionChecked.issues);
   const settingsChecked = readSafely("settings", issues, () => checkSettings(structuredClone(settings), "settings"));
   if (settingsChecked?.ok === false) issues.push(...settingsChecked.issues);
-  else if (settingsChecked?.value.agent === "anthropicAgent") {
+  return {
+    definition: definitionChecked?.ok === true ? definitionChecked.value : undefined,
+    settings: settingsChecked?.ok === true ? settingsChecked.value : undefined,
+  };
+}
+
+function checkInputs(definition: unknown, settings: unknown, options: unknown): Checked {
+  const issues: Issue[] = [];
+  const both = checkDefinitionAndSettings(definition, settings, issues);
+  if (both.settings?.agent === "anthropicAgent") {
     issues.push({
       source: "settings",
       path: "/agent",
       message: "anthropicAgent is not accepted yet: its destination cannot be fixed (ANTHROPIC_BASE_URL)",
     });
-  } else if (settingsChecked !== undefined && settingsChecked.value.agent !== "openAIAgent") {
+  } else if (both.settings !== undefined && both.settings.agent !== "openAIAgent") {
     issues.push({
       source: "settings",
       path: "/agent",
@@ -163,10 +236,10 @@ function checkInputs(definition: unknown, settings: unknown, options: unknown): 
     });
   }
   const read = readSafely("options", issues, () => readOptions(options, issues));
-  if (issues.length > 0 || definitionChecked?.ok !== true || settingsChecked?.ok !== true || read === undefined) {
+  if (issues.length > 0 || both.definition === undefined || both.settings === undefined || read === undefined) {
     throw new TaggingError("the input is not valid", issues);
   }
-  return { definition: definitionChecked.value, settings: settingsChecked.value, ...read };
+  return { definition: both.definition, settings: both.settings, ...read };
 }
 
 /**

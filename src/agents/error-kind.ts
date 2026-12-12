@@ -29,6 +29,11 @@ const KNOWN = new Set([
   "TimeoutError",
 ]);
 
+/** Whether name is one errorKind can give: a known class name, or "Error". */
+export function isErrorKind(name: string): boolean {
+  return name === "Error" || KNOWN.has(name);
+}
+
 /** The error's class name or name when it is a known one; otherwise "Error". Never throws. */
 export function errorKind(error: unknown): string {
   try {

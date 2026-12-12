@@ -1,9 +1,3 @@
-// The command-line entry: the commands arrive in a later pull request.
-
-export const USAGE = "text-tagger is under construction: no commands yet.";
-
-/** Runs the command line and returns the exit code. */
-export function main(): number {
-  process.stderr.write(`${USAGE}\n`);
-  return 2;
-}
+// The command-line entry: main runs the commands with the streams and the signals it is given.
+export { USAGE, main } from "./main.ts";
+export type { Io, Signal } from "./main.ts";
