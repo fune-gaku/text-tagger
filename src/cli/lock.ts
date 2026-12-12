@@ -78,27 +78,24 @@ export async function releaseLock(
 /**
  * Why the run cannot start, for the person who decides whether to remove the lock: whose it is
  * and, on this computer, whether a process with its number is running (kill(pid, 0)). Nothing is
- * removed.
+ * removed, and nothing is said to have stopped: the host name may name more than one computer.
  */
 export function describeHolder(host: Host, path: string, holder: LockInfo | "missing" | "unreadable"): string {
   if (holder === "missing") return `${path} was held by another run, which has just ended: run again`;
   if (holder === "unreadable") {
     return `${path} is there but is not one this tool makes: check it, and remove it if no run is using this output`;
   }
-  const who = `process ${String(holder.pid)} on ${holder.host} since ${holder.startedAt}`;
-  if (holder.host !== host.hostname()) {
-    return `${path} is held by ${who}, another computer: if that run has stopped, remove the lock and run again`;
-  }
+  const held = `${path} is held by process ${String(holder.pid)} on ${holder.host} since ${holder.startedAt}`;
+  const then = "if that run has stopped, remove the lock and run again";
+  if (holder.host !== host.hostname()) return `${held}, another computer: ${then}`;
   try {
     host.kill(holder.pid, 0);
   } catch (error) {
-    if (isCode(error, "ESRCH")) {
-      return `${path} is held by ${who}, and no process with that number is running on this computer: that run has stopped; remove the lock and run again`;
-    }
+    if (isCode(error, "ESRCH")) return `${held}; no process with that number is running on this computer: ${then}`;
     // EPERM: there is such a process, which this user may not signal.
     if (!isCode(error, "EPERM")) {
-      return `${path} is held by ${who}; whether it is running cannot be told (${errorCode(error)}): if that run has stopped, remove the lock and run again`;
+      return `${held}; whether a process with that number is running cannot be told (${errorCode(error)}): ${then}`;
     }
   }
-  return `${path} is held by ${who}, and a process with that number is running on this computer: if it is that run, wait for it to end; if it is not, remove the lock and run again`;
+  return `${held}; a process with that number is running on this computer: if it is that run, wait for it to end; ${then}`;
 }
