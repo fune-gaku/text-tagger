@@ -578,8 +578,13 @@ class TagRun {
   #taking = false;
   /** This run took the lock. */
   #locked = false;
-  /** The removal of this run's lock has started: a second signal can no longer keep it. */
+  /**
+   * The removal of this run's lock has started and not ended: a second signal can no longer keep
+   * it, and it may or may not be left.
+   */
   #releasing = false;
+  /** The state file has been closed (by the cleanup, or by the work when the cleanup came first). */
+  #storeClosed = false;
   /** This run ran --unlock, which takes the unlock's own lock. */
   #guarded = false;
   /** The unlock's own lock has been released. */
@@ -637,7 +642,9 @@ class TagRun {
         left.push(`the --unlock lock ${paths.guard} may be left: if no --unlock is running, remove it by hand`);
       }
       if (this.#locked && !this.#releasing) left.push(`the lock ${paths.lock} is left; run again with --unlock`);
-      else if (this.#taking) left.push(`the lock ${paths.lock} may be left; if it is, run again with --unlock`);
+      else if (this.#taking || this.#releasing) {
+        left.push(`the lock ${paths.lock} may be left; if it is, run again with --unlock`);
+      }
       this.#say(left.length === 0 ? "stopped at once" : `stopped at once: ${left.join("; ")}`);
       this.#stop(code);
       return;
@@ -662,12 +669,7 @@ class TagRun {
     this.#finishing ??= (async () => {
       const { paths } = this.#options;
       await this.#disk.queue.close();
-      try {
-        await this.#store?.close();
-      } catch (error) {
-        this.#say(`cannot close the state file ${paths.state} (${errorCode(error)})`);
-        this.#cleanupFailed = true;
-      }
+      await this.#closeStore();
       for (const temp of [...this.#disk.temps]) {
         try {
           await removeTemp(this.#disk, temp);
@@ -689,13 +691,27 @@ class TagRun {
         return;
       }
       // A second signal before the removal starts keeps the lock, as it says.
-      await this.#release(paths.lock, this.#token, () => {
+      const gone = await this.#release(paths.lock, this.#token, () => {
         if (this.#abandoned) return false;
         this.#releasing = true;
         return true;
       });
+      this.#releasing = false;
+      if (gone) this.#locked = false;
     })();
     return this.#finishing;
+  }
+
+  /** Closes the state file once, if it is open. */
+  async #closeStore(): Promise<void> {
+    if (this.#store === undefined || this.#storeClosed) return;
+    this.#storeClosed = true;
+    try {
+      await this.#store.close();
+    } catch (error) {
+      this.#say(`cannot close the state file ${this.#options.paths.state} (${errorCode(error)})`);
+      this.#cleanupFailed = true;
+    }
   }
 
   /**
@@ -783,6 +799,11 @@ class TagRun {
         warn: (line) => io.stderr.write(`${line}\n`),
       }),
     );
+    if (this.#finishing !== undefined) {
+      // A signal came while the state file was opened: the cleanup may have passed it by.
+      await this.#closeStore();
+      return this.#stopped;
+    }
     const store = this.#store;
     let planned = 0;
     for (const axis of definition.axes) {

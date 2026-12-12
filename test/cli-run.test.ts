@@ -588,25 +588,54 @@ describe("signals", () => {
     expect(existsSync(lockPath)).toBe(false);
   });
 
-  it("does not say the lock is left when the second signal comes after its removal started", async () => {
+  it.each([
+    ["the removal ends", undefined, false],
+    ["the removal fails", "EACCES", true],
+  ])(
+    "says the lock may be left when the second signal comes while it is removed, and %s",
+    async (_what, code, left) => {
+      stubModel();
+      const signals = signalSource();
+      let sent = false;
+      const fs = hookedFs({
+        before: (call, at) => {
+          if (!sent && call === "unlink" && at === lockPath) {
+            sent = true;
+            signals.send("SIGINT");
+            signals.send("SIGTERM");
+            if (code !== undefined) throw failWith(code);
+          }
+        },
+      });
+      const ran = await runCli(tagArgs(path), { fs, signals });
+      expect(sent).toBe(true);
+      expect(ran.code).toBe(143);
+      expect(ran.stderr).toContain(
+        `stopped at once: the lock ${lockPath} may be left; if it is, run again with --unlock`,
+      );
+      await settle();
+      expect(existsSync(lockPath)).toBe(left);
+    },
+  );
+
+  it("closes the state file when the signal comes while it is opened", async () => {
     stubModel();
+    expect((await runCli(tagArgs(path))).code).toBe(0);
     const signals = signalSource();
     let sent = false;
     const fs = hookedFs({
       before: (call, at) => {
-        if (!sent && call === "unlink" && at === lockPath) {
+        if (!sent && call === "read" && at === statePath) {
           sent = true;
           signals.send("SIGINT");
-          signals.send("SIGTERM");
         }
       },
     });
     const ran = await runCli(tagArgs(path), { fs, signals });
     expect(sent).toBe(true);
-    expect(ran.code).toBe(143);
-    expect(ran.stderr).toContain("stopped at once\n");
-    expect(ran.stderr).not.toContain("is left");
+    expect(ran.code).toBe(130);
     await settle();
+    expect(fs.calls.filter(([call, at]) => call === "close" && at === statePath)).toHaveLength(1);
     expect(existsSync(lockPath)).toBe(false);
   });
 
