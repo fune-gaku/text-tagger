@@ -571,6 +571,8 @@ class TagRun {
   #releasing = false;
   /** This run ran --unlock, which takes the unlock's own lock. */
   #guarded = false;
+  /** The unlock's own lock has been released. */
+  #guardFreed = false;
   /**
    * The cleanup did not end as it should: a lock of this run's is still there (kept on purpose, or
    * it could not be removed), the state file could not be closed, or a temporary file could not be
@@ -618,11 +620,13 @@ class TagRun {
     const code = signal === "SIGINT" ? 130 : 143;
     if (this.#signal !== undefined) {
       this.#abandoned = true;
-      this.#say(
-        this.#locked && !this.#releasing
-          ? `stopped at once: the lock ${this.#options.paths.lock} is left; run again with --unlock`
-          : "stopped at once",
-      );
+      const { paths } = this.#options;
+      const left: string[] = [];
+      if (this.#guarded && !this.#guardFreed) {
+        left.push(`the --unlock lock ${paths.guard} may be left: if no --unlock is running, remove it by hand`);
+      }
+      if (this.#locked && !this.#releasing) left.push(`the lock ${paths.lock} is left; run again with --unlock`);
+      this.#say(left.length === 0 ? "stopped at once" : `stopped at once: ${left.join("; ")}`);
       this.#stop(code);
       return;
     }
@@ -664,7 +668,9 @@ class TagRun {
         this.#cleanupFailed = this.#locked;
         return;
       }
-      if (this.#guarded) await this.#release(paths.guard, this.#guardToken, () => !this.#abandoned);
+      if (this.#guarded && !this.#guardFreed) {
+        this.#guardFreed = await this.#release(paths.guard, this.#guardToken, () => !this.#abandoned);
+      }
       if (this.#store?.rollbackFailed === true) {
         this.#say(`the lock ${paths.lock} is left, as the state file may need checking`);
         this.#cleanupFailed = true;
@@ -680,17 +686,21 @@ class TagRun {
     return this.#finishing;
   }
 
-  /** Removes one of this run's locks; when it stays, records that and, unless kept on purpose, says why. */
-  async #release(path: string, token: string, proceed: () => boolean): Promise<void> {
+  /**
+   * Removes one of this run's locks and returns whether it is gone; when it stays, records that and,
+   * unless kept on purpose, says why.
+   */
+  async #release(path: string, token: string, proceed: () => boolean): Promise<boolean> {
     try {
       const outcome = await releaseLock(this.#disk.fs, path, token, proceed);
-      if (outcome === "gone") return;
+      if (outcome === "gone") return true;
       if (outcome === "unreadable")
         this.#say(`the lock ${path} cannot be read, so it is left: check it, and remove it by hand`);
     } catch (error) {
       this.#say(`cannot remove the lock ${path} (${errorCode(error)})`);
     }
     this.#cleanupFailed = true;
+    return false;
   }
 
   /** Cleans up; a run that would end with 0 ends with 1 when the cleanup did not end as it should (a lock left stops the next run). */
@@ -714,7 +724,9 @@ class TagRun {
       const refused = await onFile(
         "check the lock",
         paths.lock,
-        unlock(disk, system, { lock: paths.lock, guard: paths.guard }, info(this.#guardToken)),
+        unlock(disk, system, { lock: paths.lock, guard: paths.guard }, info(this.#guardToken), () => {
+          this.#guardFreed = true;
+        }),
       );
       if (refused !== null) {
         this.#say(refused);

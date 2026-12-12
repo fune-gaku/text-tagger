@@ -181,9 +181,16 @@ async function readBack(options: FileStoreOptions, handle: Handle, rows: readonl
           }
           await disk.fs.syncDir(dirname(cut));
         } catch (error) {
-          if (made) await removeTemp(disk, cut).catch(() => undefined);
+          let leftover = "";
+          if (made) {
+            try {
+              await removeTemp(disk, cut);
+            } catch (removal) {
+              leftover = `; what was written to ${cut} could not be removed (${errorCode(removal)}): remove it by hand`;
+            }
+          }
           throw new StateFileError(
-            `the state file ${path} ends in a line that cannot be read, and it could not be kept in ${cut} (${errorCode(error)}): the state file is left as it was`,
+            `the state file ${path} ends in a line that cannot be read, and it could not be kept in ${cut} (${errorCode(error)}): the state file is left as it was${leftover}`,
           );
         }
         try {
@@ -388,6 +395,8 @@ class Running {
       if (this.#tried.has(mark)) continue;
       const entry = this.#state.get(request.axis, row.id);
       if (!needsJudging(entry, request.key, row.fingerprint, request.rejudge, request.maxAttempts)) continue;
+      // Marked before the append is awaited, so a claim running at the same time passes this row by.
+      this.#tried.add(mark);
       const event: OpenEvent = {
         v: 1,
         t: "open",
@@ -404,7 +413,6 @@ class Running {
         return true;
       });
       if (!appended) throw new Error("the state file cannot be written");
-      this.#tried.add(mark);
       claimed.push({ ...row, attempt: event.attempt, spans: row.spans.map((span) => ({ ...span })) });
     }
     return claimed;

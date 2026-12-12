@@ -128,6 +128,19 @@ describe("reading the state back", () => {
     await store.close();
   });
 
+  it("gives a row to one of two claims made at once on the same axis", async () => {
+    const store = await open();
+    const [first, second] = await Promise.all([
+      store.claim({ ...REQUEST, batch: 1 }),
+      store.claim({ ...REQUEST, batch: 1 }),
+    ]);
+    const ids = [...first, ...second].map((each) => each.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    expect(lines().filter((line) => line.includes('"t":"open"'))).toHaveLength(2);
+    await store.close();
+  });
+
   it("agrees with the memory after axes wrote at once", async () => {
     const store = await open();
     const given = await rows();
@@ -319,6 +332,26 @@ describe("the last line without a line break", () => {
     expect(readFileSync(statePath, "utf8")).toBe(text);
     expect(readdirSync(folder.dir).filter((name) => name.endsWith(".cut"))).toEqual([]);
     expect(fs.calls.some(([name]) => name === "truncate")).toBe(false);
+  });
+
+  it("names what it wrote to the .cut file when that cannot be removed either", async () => {
+    await judgeAll();
+    const text = `${readFileSync(statePath, "utf8")}{"v":1,"t":"op`;
+    writeFileSync(statePath, text);
+    const fs = hookedFs({
+      before: (name, path) => {
+        if (name === "unlink" && path.endsWith(".cut")) throw failWith("EACCES");
+      },
+      writeLimit: (path) => (path.endsWith(".cut") ? 0 : undefined),
+    });
+    const error = await open(fs).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(StateFileError);
+    const cuts = readdirSync(folder.dir).filter((name) => name.endsWith(".cut"));
+    expect(cuts).toHaveLength(1);
+    expect(error instanceof Error ? error.message : "").toContain(
+      `what was written to ${folder.path(cuts[0] ?? "")} could not be removed (EACCES): remove it by hand`,
+    );
+    expect(readFileSync(statePath, "utf8")).toBe(text);
   });
 });
 

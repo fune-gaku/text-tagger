@@ -78,13 +78,14 @@ export async function releaseLock(
 /**
  * --unlock: removes the lock at lockPath when its process has gone. Returns why it will not, or
  * null when the lock is gone (or was not there). The unlock's own lock at guardPath is held
- * meanwhile, and released before returning.
+ * meanwhile, and released before returning; released is called once it is gone.
  */
 export async function unlock(
   disk: Disk,
   host: Host,
   paths: { lock: string; guard: string },
   guard: LockInfo,
+  released: () => void = () => undefined,
 ): Promise<string | null> {
   if ((await takeLock(disk, paths.guard, guard)) === "held") {
     return `another --unlock is running for this output (if none is, remove ${paths.guard} by hand)`;
@@ -111,6 +112,13 @@ export async function unlock(
     });
   } finally {
     // When this fails, the run's cleanup tries again and says so.
-    await disk.queue.run(() => releaseLock(disk.fs, paths.guard, guard.token)).catch(() => undefined);
+    await disk.queue
+      .run(() => releaseLock(disk.fs, paths.guard, guard.token))
+      .then(
+        (outcome) => {
+          if (outcome === "gone") released();
+        },
+        () => undefined,
+      );
   }
 }

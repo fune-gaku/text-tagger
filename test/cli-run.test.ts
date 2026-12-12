@@ -520,6 +520,31 @@ describe("signals", () => {
     expect(existsSync(lockPath)).toBe(true);
   });
 
+  it("names the --unlock lock as maybe left when the second signal comes while --unlock holds it", async () => {
+    stubModel();
+    writeLock({});
+    const guardPath = path("out.unlock");
+    const signals = signalSource();
+    let sent = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (!sent && call === "readFile" && at === lockPath && existsSync(guardPath)) {
+          sent = true;
+          signals.send("SIGINT");
+          signals.send("SIGINT");
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path, "--unlock"), { fs, signals, system: { kill: gone } });
+    expect(sent).toBe(true);
+    expect(ran.code).toBe(130);
+    expect(ran.stderr).toContain(
+      `stopped at once: the --unlock lock ${guardPath} may be left: if no --unlock is running, remove it by hand`,
+    );
+    await settle();
+    expect(existsSync(guardPath)).toBe(true);
+  });
+
   it("does not say the lock is left when the second signal comes after its removal started", async () => {
     stubModel();
     const signals = signalSource();
