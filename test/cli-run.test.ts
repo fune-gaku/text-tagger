@@ -138,6 +138,22 @@ describe("the lock", () => {
     expect(readText(lockPath)).toBe("{");
   });
 
+  it("does not say the holder has ended when its lock is gone by the time it is read", async () => {
+    const requests = stubModel();
+    writeLock({});
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "readFile" && at === lockPath) rmSync(lockPath);
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain(
+      `${lockPath} was held when this run tried to take it, and was gone when it was read: if that run has stopped, run again`,
+    );
+    expect(requests).toEqual([]);
+  });
+
   it("refuses --unlock, which it no longer takes", async () => {
     const requests = stubModel();
     writeLock({});
@@ -576,6 +592,27 @@ describe("signals", () => {
     expect(ran.stderr).toContain(`stopped at once: the lock ${lockPath} is left: remove it before the next run`);
     await settle();
     expect(existsSync(lockPath)).toBe(true);
+  });
+
+  it("removes its lock when the first signal comes just after the lock got its name", async () => {
+    const requests = stubModel();
+    const signals = signalSource();
+    let sent = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        // The first removal once the lock has its name is the lock's temporary file, in the same step.
+        if (!sent && call === "unlink" && at !== lockPath && existsSync(lockPath)) {
+          sent = true;
+          signals.send("SIGINT");
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs, signals });
+    expect(sent).toBe(true);
+    expect(ran.code).toBe(130);
+    await settle();
+    expect(existsSync(lockPath)).toBe(false);
+    expect(requests).toEqual([]);
   });
 
   it("says the lock may be left when the second signal comes while it is being made", async () => {

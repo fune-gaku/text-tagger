@@ -81,7 +81,9 @@ export async function releaseLock(
  * removed, and nothing is said to have stopped: the host name may name more than one computer.
  */
 export function describeHolder(host: Host, path: string, holder: LockInfo | "missing" | "unreadable"): string {
-  if (holder === "missing") return `${path} was held by another run, which has just ended: run again`;
+  if (holder === "missing") {
+    return `${path} was held when this run tried to take it, and was gone when it was read: if that run has stopped, run again`;
+  }
   if (holder === "unreadable") {
     return `${path} is there but is not one this tool makes: check it, and remove it if no run is using this output`;
   }

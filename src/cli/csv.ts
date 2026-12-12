@@ -178,7 +178,9 @@ export function readTable(records: readonly CsvRecord[], input: { id: string; te
   const rows: InputRow[] = [];
   const firstRow = new Map<string, number>();
   for (const record of records.slice(1)) {
-    if (record.cells.every((cell) => cell === "")) continue;
+    // A blank line, or a row of empty cells, one for each column, is passed over.
+    const empty = record.cells.every((cell) => cell === "");
+    if (empty && (record.cells.length === 1 || record.cells.length === header.cells.length)) continue;
     if (record.cells.length !== header.cells.length) {
       problems.push(
         `row ${String(record.row)} has ${String(record.cells.length)} cells; the header has ${String(header.cells.length)}`,

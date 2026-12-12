@@ -90,11 +90,15 @@ describe("parseCsv", () => {
 });
 
 describe("readTable", () => {
-  it("keeps the id and the text columns, and skips rows with every cell empty", () => {
-    expect(table("id,other,review\n1,x,Good\n,,\n2,y,Bad\n")).toEqual([
+  it("keeps the id and the text columns, and skips blank lines and rows with every cell empty", () => {
+    expect(table("id,other,review\n1,x,Good\n,,\n\n2,y,Bad\n")).toEqual([
       { id: "1", row: 2, values: { review: "Good" } },
-      { id: "2", row: 4, values: { review: "Bad" } },
+      { id: "2", row: 5, values: { review: "Bad" } },
     ]);
+  });
+
+  it("stops a row of empty cells whose count is not the header's", () => {
+    expect(problems(() => table("id,review\n1,a\n,,\n"))).toEqual(["row 3 has 3 cells; the header has 2"]);
   });
 
   it("names header problems by column number or setting, never by name", () => {
