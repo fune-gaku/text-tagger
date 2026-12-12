@@ -155,8 +155,14 @@ async function readBack(options: FileStoreOptions, handle: Handle, rows: readonl
       const problem = state.replay(event);
       if (problem !== null) throw damaged(path, line + 1, problem);
       await disk.queue.run(async () => {
-        await writeAll(handle, new Uint8Array([NEWLINE]));
-        await handle.sync();
+        try {
+          await writeAll(handle, new Uint8Array([NEWLINE]));
+          await handle.sync();
+        } catch (error) {
+          throw new StateFileError(
+            `the state file ${path} ends without a line break, and adding one failed (${errorCode(error)}): check it`,
+          );
+        }
       });
       size += 1;
     } else {
@@ -180,8 +186,14 @@ async function readBack(options: FileStoreOptions, handle: Handle, rows: readonl
             `the state file ${path} ends in a line that cannot be read, and it could not be kept in ${cut} (${errorCode(error)}): the state file is left as it was`,
           );
         }
-        await handle.truncate(end);
-        await handle.sync();
+        try {
+          await handle.truncate(end);
+          await handle.sync();
+        } catch (error) {
+          throw new StateFileError(
+            `the state file ${path} ends in a line that cannot be read, which is kept in ${cut}, but cutting it off failed (${errorCode(error)}): check the state file`,
+          );
+        }
       });
       size = end;
       warn(

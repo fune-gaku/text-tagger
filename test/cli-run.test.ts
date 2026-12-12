@@ -292,6 +292,122 @@ describe("the lock", () => {
   });
 });
 
+describe("what fails around the run", () => {
+  it("ends with 1 when the state file cannot be closed", async () => {
+    stubModel();
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "close" && at === statePath) throw failWith("EIO");
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(ran.code).toBe(1);
+    expect(ran.stderr).toContain(`cannot close the state file ${statePath} (EIO)`);
+    expect(existsSync(path("out.csv"))).toBe(true);
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
+  it("names a temporary file of its own that it cannot remove", async () => {
+    stubModel();
+    let refused = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "rename" && at === path("out.csv")) {
+          refused = true;
+          throw failWith("EACCES");
+        }
+        if (refused && call === "unlink" && at.endsWith(".tmp")) throw failWith("EACCES");
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(ran.code).toBe(1);
+    const temps = readdirSync(folder.dir).filter((name) => name.endsWith(".tmp"));
+    expect(temps).toHaveLength(1);
+    expect(ran.stderr).toContain(`cannot remove the temporary file ${path(temps[0] ?? "")} (EACCES)`);
+  });
+
+  it.each(["out.csv", "out.run.json"])(
+    "ends with 1 when the folder cannot be synced after %s gets its name",
+    async (name) => {
+      stubModel();
+      let renamed = false;
+      const fs = hookedFs({
+        before: (call, at) => {
+          if (call === "rename" && at === path(name)) renamed = true;
+          else if (call === "syncDir" && renamed) {
+            renamed = false;
+            throw failWith("EIO");
+          }
+        },
+      });
+      const ran = await runCli(tagArgs(path), { fs });
+      expect(ran.code).toBe(1);
+      expect(ran.stderr).toContain(`cannot write ${path(name)} (EIO)`);
+      expect(ran.stdout).not.toContain("wrote");
+      expect(existsSync(lockPath)).toBe(false);
+    },
+  );
+
+  it("ends with 2, and sends nothing, on an unexpected error before the run, naming only its class", async () => {
+    const requests = stubModel();
+    const ran = await runCli(tagArgs(path), {
+      system: {
+        uuid: () => {
+          throw new TypeError("Zq7-secret-words");
+        },
+      },
+    });
+    expect(ran).toEqual({ code: 2, stdout: "", stderr: "text-tagger: unexpected error (TypeError)\n" });
+    expect(requests).toEqual([]);
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
+  it("stops with 2 and leaves the state file when the line break cannot be added after a whole last event", async () => {
+    stubModel();
+    expect((await runCli(tagArgs(path))).code).toBe(0);
+    const text = readText(statePath).slice(0, -1);
+    writeFileSync(statePath, text);
+    const requests = stubModel();
+    const fs = hookedFs({ writeLimit: (at) => (at === statePath ? 0 : undefined) });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain(`the state file ${statePath} ends without a line break, and adding one failed`);
+    expect(readText(statePath)).toBe(text);
+    expect(requests).toEqual([]);
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
+  it.each([
+    ["the cut", "truncate", false],
+    ["the fsync after the cut", "sync", true],
+  ])("stops with 2, keeping the cut-off line, when %s fails", async (_what, failing, cutDone) => {
+    stubModel();
+    expect((await runCli(tagArgs(path))).code).toBe(0);
+    const whole = readText(statePath);
+    const kept = whole.slice(0, whole.lastIndexOf("\n", whole.length - 2) + 1);
+    const tail = whole.slice(kept.length, kept.length + 30);
+    writeFileSync(statePath, `${kept}${tail}`);
+    const requests = stubModel();
+    let truncated = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (at !== statePath) return;
+        if (call === failing && (failing === "truncate" || truncated)) throw failWith("EIO");
+        if (call === "truncate") truncated = true;
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(ran.code).toBe(2);
+    const cuts = readdirSync(folder.dir).filter((name) => name.endsWith(".cut"));
+    expect(cuts).toHaveLength(1);
+    expect(readText(path(cuts[0] ?? ""))).toBe(tail);
+    expect(ran.stderr).toContain(`which is kept in ${path(cuts[0] ?? "")}, but cutting it off failed (EIO)`);
+    expect(readText(statePath)).toBe(cutDone ? kept : `${kept}${tail}`);
+    expect(requests).toEqual([]);
+    expect(existsSync(lockPath)).toBe(false);
+  });
+});
+
 describe("signals", () => {
   it("lets the append that is running finish with its fsync, then releases the lock", async () => {
     stubModel();

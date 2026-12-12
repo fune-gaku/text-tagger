@@ -102,6 +102,16 @@ const VALIDATE_FLAGS = new Set(["settings", "help"]);
 
 /** Runs the command line and returns the exit code. */
 export async function runCommand(args: readonly string[], io: Io, system: System): Promise<number> {
+  try {
+    return await command(args, io, system);
+  } catch (error) {
+    // A tag run handles what fails once it has started; anything that reaches here came first.
+    io.stderr.write(`text-tagger: ${describe(error)}\n`);
+    return 2;
+  }
+}
+
+async function command(args: readonly string[], io: Io, system: System): Promise<number> {
   const say = (line: string): void => {
     io.stderr.write(`text-tagger: ${line}\n`);
   };
@@ -561,8 +571,12 @@ class TagRun {
   #releasing = false;
   /** This run ran --unlock, which takes the unlock's own lock. */
   #guarded = false;
-  /** A lock of this run's is still there after the run (kept on purpose, or it could not be removed). */
-  #lockLeft = false;
+  /**
+   * The cleanup did not end as it should: a lock of this run's is still there (kept on purpose, or
+   * it could not be removed), the state file could not be closed, or a temporary file could not be
+   * removed.
+   */
+  #cleanupFailed = false;
   #started = false;
   #finishing: Promise<void> | undefined;
   #stop: (code: number) => void = () => undefined;
@@ -632,16 +646,28 @@ class TagRun {
     this.#finishing ??= (async () => {
       const { paths } = this.#options;
       await this.#disk.queue.close();
-      await this.#store?.close().catch(() => undefined);
-      for (const temp of [...this.#disk.temps]) await removeTemp(this.#disk, temp).catch(() => undefined);
+      try {
+        await this.#store?.close();
+      } catch (error) {
+        this.#say(`cannot close the state file ${paths.state} (${errorCode(error)})`);
+        this.#cleanupFailed = true;
+      }
+      for (const temp of [...this.#disk.temps]) {
+        try {
+          await removeTemp(this.#disk, temp);
+        } catch (error) {
+          this.#say(`cannot remove the temporary file ${temp} (${errorCode(error)})`);
+          this.#cleanupFailed = true;
+        }
+      }
       if (this.#abandoned) {
-        this.#lockLeft = this.#locked;
+        this.#cleanupFailed = this.#locked;
         return;
       }
       if (this.#guarded) await this.#release(paths.guard, this.#guardToken, () => !this.#abandoned);
       if (this.#store?.rollbackFailed === true) {
         this.#say(`the lock ${paths.lock} is left, as the state file may need checking`);
-        this.#lockLeft = true;
+        this.#cleanupFailed = true;
         return;
       }
       // A second signal before the removal starts keeps the lock, as it says.
@@ -664,14 +690,14 @@ class TagRun {
     } catch (error) {
       this.#say(`cannot remove the lock ${path} (${errorCode(error)})`);
     }
-    this.#lockLeft = true;
+    this.#cleanupFailed = true;
   }
 
-  /** Cleans up; a run that would end with 0 ends with 1 when its lock is left, as the next run stops on it. */
+  /** Cleans up; a run that would end with 0 ends with 1 when the cleanup did not end as it should (a lock left stops the next run). */
   async #ended(code: number): Promise<number> {
     await this.#finish();
     if (this.#signalled()) return this.#stopped;
-    return code === 0 && this.#lockLeft ? 1 : code;
+    return code === 0 && this.#cleanupFailed ? 1 : code;
   }
 
   async #work(): Promise<number> {
