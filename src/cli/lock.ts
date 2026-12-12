@@ -2,7 +2,8 @@
 // (written to a temporary file, then linked to its name), so it is never seen half-written.
 // The tool never removes a lock it did not take: when one is there, it says whose it is and, on
 // this computer, whether a process with that number is running, and the person removes it.
-import { type Disk, type FileSystem, createByLink, errorCode, isCode } from "./disk.ts";
+import { constants } from "node:fs";
+import { type Disk, type FileSystem, type Handle, createByLink, errorCode, isCode } from "./disk.ts";
 
 export type LockInfo = { pid: number; host: string; startedAt: string; token: string };
 
@@ -14,14 +15,39 @@ export async function takeLock(disk: Disk, path: string, info: LockInfo): Promis
   return made === "made" ? "taken" : "held";
 }
 
-/** The lock's content; "missing" when there is none, "unreadable" when it is not one this tool makes. */
+// A lock is read without following a symbolic link and without waiting on a FIFO.
+const READ_FLAGS =
+  constants.O_RDONLY | (process.platform === "win32" ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK);
+/** Far more than the lock this tool writes. */
+const MOST_BYTES = 4096;
+
+/**
+ * The lock's content; "missing" when nothing has its name, "unreadable" when what has it is not a
+ * lock this tool makes (a symbolic link, a FIFO or another kind of file, or content of another shape).
+ */
 export async function readLock(fs: FileSystem, path: string): Promise<LockInfo | "missing" | "unreadable"> {
+  let handle: Handle;
+  try {
+    handle = await fs.open(path, READ_FLAGS);
+  } catch (error) {
+    if (isCode(error, "ELOOP")) return "unreadable";
+    // Where a symbolic link is followed (Windows), one that leads nowhere still has the name.
+    if (isCode(error, "ENOENT")) return (await hasName(fs, path)) ? "unreadable" : "missing";
+    throw error;
+  }
   let bytes: Uint8Array;
   try {
-    bytes = await fs.readFile(path);
-  } catch (error) {
-    if (isCode(error, "ENOENT")) return "missing";
-    throw error;
+    const stats = await handle.stat();
+    if (!stats.isFile() || stats.size > MOST_BYTES) return "unreadable";
+    bytes = new Uint8Array(stats.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+      if (bytesRead === 0) return "unreadable";
+      offset += bytesRead;
+    }
+  } finally {
+    await handle.close();
   }
   let value: unknown;
   try {
@@ -49,6 +75,16 @@ export async function readLock(fs: FileSystem, path: string): Promise<LockInfo |
     return "unreadable";
   }
   return { pid, host, startedAt, token };
+}
+
+async function hasName(fs: FileSystem, path: string): Promise<boolean> {
+  try {
+    await fs.lstat(path);
+    return true;
+  } catch (error) {
+    if (isCode(error, "ENOENT")) return false;
+    throw error;
+  }
 }
 
 /**

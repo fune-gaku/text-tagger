@@ -1,6 +1,7 @@
 // A tag run's lock, its signals, its temporary files, stopping between passes, picking up what a
 // stopped run left, and the text staying out of everything the run prints or writes.
-import { existsSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, lstatSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -143,7 +144,7 @@ describe("the lock", () => {
     writeLock({});
     const fs = hookedFs({
       before: (call, at) => {
-        if (call === "readFile" && at === lockPath) rmSync(lockPath);
+        if (call === "open" && at === lockPath) rmSync(lockPath);
       },
     });
     const ran = await runCli(tagArgs(path), { fs });
@@ -152,6 +153,60 @@ describe("the lock", () => {
       `${lockPath} was held when this run tried to take it, and was gone when it was read: if that run has stopped, run again`,
     );
     expect(requests).toEqual([]);
+  });
+
+  it("says a symbolic link with the lock's name that leads nowhere is not a lock, and leaves it", async () => {
+    const requests = stubModel();
+    symlinkSync(path("nowhere"), lockPath);
+    const ran = await runCli(tagArgs(path));
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain(`${lockPath} is there but is not one this tool makes`);
+    expect(lstatSync(lockPath).isSymbolicLink()).toBe(true);
+    expect(requests).toEqual([]);
+  });
+
+  it("says a name that cannot be opened but is there is not a lock (a link followed to nothing)", async () => {
+    stubModel();
+    const text = writeLock({});
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "open" && at === lockPath) throw failWith("ENOENT");
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain(`${lockPath} is there but is not one this tool makes`);
+    expect(readText(lockPath)).toBe(text);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "does not wait on a FIFO with the lock's name, and says it is not a lock",
+    async () => {
+      stubModel();
+      execFileSync("mkfifo", [lockPath]);
+      const ran = await runCli(tagArgs(path));
+      expect(ran.code).toBe(2);
+      expect(ran.stderr).toContain(`${lockPath} is there but is not one this tool makes`);
+    },
+  );
+
+  it("leaves, and ends with 1, when its lock was swapped for a symbolic link that leads nowhere", async () => {
+    stubModel();
+    let swapped = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (!swapped && call === "open" && at === lockPath) {
+          swapped = true;
+          rmSync(lockPath);
+          symlinkSync(path("nowhere"), lockPath);
+        }
+      },
+    });
+    const ran = await runCli(tagArgs(path), { fs });
+    expect(swapped).toBe(true);
+    expect(ran.code).toBe(1);
+    expect(ran.stderr).toContain(`the lock ${lockPath} cannot be read, so it is left`);
+    expect(lstatSync(lockPath).isSymbolicLink()).toBe(true);
   });
 
   it("refuses --unlock, which it no longer takes", async () => {
@@ -233,7 +288,7 @@ describe("the lock", () => {
     stubModel();
     const fs = hookedFs({
       before: (call, at) => {
-        if (call === "readFile" && at === lockPath) writeFileSync(lockPath, "not a lock");
+        if (call === "open" && at === lockPath) writeFileSync(lockPath, "not a lock");
       },
     });
     const ran = await runCli(tagArgs(path), { fs });
@@ -579,7 +634,7 @@ describe("signals", () => {
     let sent = false;
     const fs = hookedFs({
       before: (call, at) => {
-        if (!sent && call === "readFile" && at === lockPath) {
+        if (!sent && call === "open" && at === lockPath) {
           sent = true;
           signals.send("SIGINT");
           signals.send("SIGTERM");

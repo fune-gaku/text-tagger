@@ -87,8 +87,11 @@ function rowAtEnd(text: string): number {
   return row;
 }
 
-/** A record of the file: its cells, and its row number as a spreadsheet counts it. */
-export type CsvRecord = { cells: string[]; row: number };
+/**
+ * A record of the file: its cells, its row number as a spreadsheet counts it, and whether its line
+ * is blank (nothing on it, not even a quoted empty cell).
+ */
+export type CsvRecord = { cells: string[]; row: number; blank: boolean };
 
 /** The records of the text. A quote out of place stops with its row. */
 export function parseCsv(text: string): CsvRecord[] {
@@ -99,6 +102,7 @@ export function parseCsv(text: string): CsvRecord[] {
   if (length === 0) return records;
   for (;;) {
     const cells: string[] = [];
+    const start = at;
     for (;;) {
       if (text[at] === '"') {
         let value = "";
@@ -136,7 +140,7 @@ export function parseCsv(text: string): CsvRecord[] {
       if (text[at] !== ",") break;
       at += 1;
     }
-    records.push({ cells, row });
+    records.push({ cells, row, blank: at === start });
     if (at >= length) break;
     if (text[at] === "\r") at += 1;
     if (text[at] === "\n") at += 1;
@@ -180,7 +184,7 @@ export function readTable(records: readonly CsvRecord[], input: { id: string; te
   for (const record of records.slice(1)) {
     // A blank line, or a row of empty cells, one for each column, is passed over.
     const empty = record.cells.every((cell) => cell === "");
-    if (empty && (record.cells.length === 1 || record.cells.length === header.cells.length)) continue;
+    if (record.blank || (empty && record.cells.length === header.cells.length)) continue;
     if (record.cells.length !== header.cells.length) {
       problems.push(
         `row ${String(record.row)} has ${String(record.cells.length)} cells; the header has ${String(header.cells.length)}`,

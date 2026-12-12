@@ -70,14 +70,19 @@ describe("decodeCsv", () => {
 describe("parseCsv", () => {
   it("reads quoted cells with commas, doubled quotes and line breaks, and numbers rows as a spreadsheet does", () => {
     expect(parseCsv('id,review\r\n1,"a, ""b""\nc"\r2,plain\n')).toEqual([
-      { cells: ["id", "review"], row: 1 },
-      { cells: ["1", 'a, "b"\nc'], row: 2 },
-      { cells: ["2", "plain"], row: 3 },
+      { cells: ["id", "review"], row: 1, blank: false },
+      { cells: ["1", 'a, "b"\nc'], row: 2, blank: false },
+      { cells: ["2", "plain"], row: 3, blank: false },
     ]);
   });
 
   it("reads a last row without a line break, and empty cells", () => {
-    expect(parseCsv("a,,b")).toEqual([{ cells: ["a", "", "b"], row: 1 }]);
+    expect(parseCsv("a,,b")).toEqual([{ cells: ["a", "", "b"], row: 1, blank: false }]);
+    expect(parseCsv('a\n\n""\n')).toEqual([
+      { cells: ["a"], row: 1, blank: false },
+      { cells: [""], row: 2, blank: true },
+      { cells: [""], row: 3, blank: false },
+    ]);
   });
 
   it.each([
@@ -97,8 +102,9 @@ describe("readTable", () => {
     ]);
   });
 
-  it("stops a row of empty cells whose count is not the header's", () => {
+  it("stops a row of empty cells whose count is not the header's, a quoted empty cell too", () => {
     expect(problems(() => table("id,review\n1,a\n,,\n"))).toEqual(["row 3 has 3 cells; the header has 2"]);
+    expect(problems(() => table('id,review\n""\n'))).toEqual(["row 2 has 1 cells; the header has 2"]);
   });
 
   it("names header problems by column number or setting, never by name", () => {
