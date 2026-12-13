@@ -148,7 +148,7 @@ With `--out result.csv`, these come in the same folder:
 | File                 | What it holds                                                                                                                                                                                                                                                                                                          |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `result.state.jsonl` | The state file: each judgment's attempts and outcomes, one JSON object per line, added to. If its last line was cut off, the next run moves that part to `result.state.<id>.cut` and cuts it away. It keeps ids, keys, fingerprints, tags, the quotes' places and the kinds of violation; never the text or the answer |
-| `result.lock`        | The lock, there only while a command runs                                                                                                                                                                                                                                                                              |
+| `result.lock`        | The lock, put there while a command runs (usually released at the end; see [The lock](#the-lock))                                                                                                                                                                                                                      |
 | `result.run.json`    | `tag`'s run record: the definition's name and version, the settings (without `input` or the input's encoding), counts for each axis and in all, tokens, the packages' versions and the times. No text, no input CSV column names, no paths (the axis ids are kept)                                                     |
 
 Only with `evidence: text` does the output CSV hold any of the text (the quotes).
@@ -168,7 +168,7 @@ Within one run, `tag` does not open an attempt on the same pair again; a pair th
 
 ## The lock
 
-Only one of `tag`, `next` and `submit` runs on an output at a time. While it runs, a lock (`result.lock`) sits beside the output; it is released at the end. When a lock is there, the command stops with exit code 2, having changed nothing, and says:
+Only one of `tag`, `next` and `submit` runs on an output at a time. While it runs, a lock (`result.lock`) sits beside the output; it is usually released at the end. After a second signal, or a cleanup that did not end as it should, it may stay, and the command says when it left the lock or may have (see [Exit codes](#exit-codes)). When a lock is there, the command stops with exit code 2, having changed nothing, and says:
 
 - for a lock it can read: whose it is (the process number, the host name and when it started). Only when the lock's host name is this computer's does it also say whether a process with that number is running; otherwise it says that the host name is another
 - for a lock it cannot read (not one this tool makes): that
