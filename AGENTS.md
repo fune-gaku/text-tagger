@@ -2,26 +2,27 @@
 
 Working notes for AI coding agents in this repository (Codex, Claude Code and others; Claude Code
 reads this through the `@AGENTS.md` import in CLAUDE.md). How to build, test and review is in **docs/development.ja.md** (docs/development.md). Read it for anything not covered
-here. The README holds only the title until the tool works; do not fill it in before then.
+here. What the tool does and how to use it is in README.ja.md and docs/ (usage, definition, library).
 
 ## What this is
 
 A tagger: given a definition file (axes, each with choices and their descriptions), an LLM picks
 the choices that apply to each text and quotes the words in the text behind each pick. It is a
-TypeScript package built on GraphAI, with a CLI and two agent skills. It is under construction: the
-definition checks, the graphs, `runTagging` (one pass from code: each axis, one batch of rows from a
-store) and `checkAnswer` (one answer checked as `runTagging` checks the model's) are in place. So is
-the CLI: `validate`; `tag` (a CSV in, a CSV out, with a state file beside the output); `prompt` and
-`check` (one row on one axis, nothing kept); and `next` and `submit` (an agent answers one judgment at
-a time, through the same state file and lock as `tag`). The skills in `skills/` (`text-tagger-define`
-and `text-tagger-tag`) ship in the package; the sample, the README and the release come next.
+TypeScript package built on GraphAI, with a CLI and two agent skills: the definition checks, the
+graphs, `runTagging` (one pass from code: each axis, one batch of rows from a store) and `checkAnswer`
+(one answer checked as `runTagging` checks the model's); the CLI: `validate`; `tag` (a CSV in, a CSV
+out, with a state file beside the output); `prompt` and `check` (one row on one axis, nothing kept);
+and `next` and `submit` (an agent answers one judgment at a time, through the same state file and lock
+as `tag`). The skills in `skills/` (`text-tagger-define` and `text-tagger-tag`) ship in the package.
+`examples/4m/` is a made-up sample that the README runs; it is not in the package. The repository and
+the package are not public yet: going public and publishing to npm come next.
 
 ## Run after a change
 
 - `npm run verify`: format check, lint, type check, Vitest (`test/`), then a build and `node --test`
   (`test-node/`) on the built package, and `npm run test:pack`: the packed package installed into an
-  empty folder and run with Node and Deno, and its `text-tagger` command with Node (Deno 2.9 or later
-  is needed).
+  empty folder and run with Node and Deno, and its `text-tagger` command and the 4M sample with Node
+  (Deno 2.9 or later is needed).
 - `npm run embed` after editing `src/graphs/*.yaml`: the main entry carries the graphs as strings
   (`src/graphs/generated.ts`), and verify fails while the two differ. Raise `checkVersion` in
   `check.yaml` when the answer checks or the quote matching change.
