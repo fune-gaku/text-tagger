@@ -126,7 +126,7 @@ There is one kept result for each row on each axis. A success replaces it; a fai
 
 Two examples of these rules:
 
-- After tagging with method A, switch to B' and run with `rejudge: new`: changing the method alone does not judge a row with the same text again, so A's result (with no quotes) stays. It has tags, its quotes are empty and `current` is `no`
+- After tagging with method A only, switch to B' for the first time and run with `rejudge: new`: with no failure and no open attempt for B''s key, a row with the same text is not judged again, so A's result (with no quotes) stays. It has tags, its quotes are empty and `current` is `no`
 - Judge again with `rejudge: all`, and fail: the earlier result stays, with its tags, and `failure` shows the failure. Its quotes stay if the earlier result's fingerprint is the row's, and are empty if the text (or how it is split into columns) changed the fingerprint (`current` is decided by the earlier result's key and fingerprint)
 
 ### The quotes column
@@ -195,7 +195,7 @@ The route for an agent (Claude Code, Codex and others) that answers each judgmen
 - The result is the JSON. When there is none, or it cannot be read, stop, whatever the exit code. With 130 or 143, do not use the JSON
 - Run one agent on an output. A second `next` takes the judgment handed out before it again, and the first answer becomes stale
 - `next` does not take `rejudge: all`: each `next` is a process of its own, so the same judgments would come back for ever. To tag again, use another `--out`
-- A row with a success for the same text is not tagged again just because the model, the agent or the definition changed (a success from `tag` too)
+- A change of model, agent or definition is no reason by itself to tag again a row that has a success for the same text (a success from `tag` too); which rows `next` hands out follows the table in [Going on from where a run stopped](#going-on-from-where-a-run-stopped)
 - `result.run.json` is written by `tag` alone. After `next` and `submit`, an earlier `tag`'s `run.json` may be there, but it does not count what this route tagged
 
 ### What it guards, and what it does not

@@ -87,7 +87,7 @@ Run one of these at a time on an output. A second `next` on the same output take
 
 ## Tagging again
 
-`next` does not tag again a row that has a result for the same text just because the model, the agent or the definition changed, or because that result came from `text-tagger tag`. To tag again with another definition or settings, or with the same ones, use another `--out`.
+A change of model, agent or definition, or a result that came from `text-tagger tag`, is no reason by itself for `next` to tag again a row that has a result for the same text. To tag again with another definition or settings, or with the same ones, use another `--out`.
 
 The run record beside an output (for `result.csv`, `result.run.json`) is written by `text-tagger tag` alone: this route writes none, and an old one does not count what you tagged.
 

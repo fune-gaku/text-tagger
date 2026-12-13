@@ -101,4 +101,4 @@ const code = await main(["validate", "definition.yaml", "--settings", "settings.
 });
 ```
 
-`main` は、`text-tagger` コマンドと同じことを、このプロセスの中で、渡したストリームで行います。ファイルは今のフォルダから読みます。
+`main` は、`text-tagger` コマンドと同じことを、このプロセスの中で、渡したストリームで行います。ファイルは今のフォルダから読みます。`tag`・`next`・`submit` を signal で止められるようにするには、`io.signals`（SIGINT・SIGTERM のたびに、`on` で渡した関数を呼ぶもの。型は `/cli` の `Io`・`Signal`）も渡します。渡さなければ、signal で止まる処理（動いている処理の後で止まり、lock を外す）は働きません。

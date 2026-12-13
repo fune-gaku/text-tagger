@@ -101,4 +101,4 @@ const code = await main(["validate", "definition.yaml", "--settings", "settings.
 });
 ```
 
-`main` does what the `text-tagger` command does, in this process, with the streams it is given. Files are read from the current folder.
+`main` does what the `text-tagger` command does, in this process, with the streams it is given. Files are read from the current folder. For `tag`, `next` and `submit` to stop on a signal, pass `io.signals` too (something whose `on` calls the listener on each SIGINT or SIGTERM; the types are `Io` and `Signal` from `/cli`). Without it, the stopping on a signal (after the step that is running, releasing the lock) does not happen.
