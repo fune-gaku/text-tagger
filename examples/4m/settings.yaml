@@ -1,0 +1,12 @@
+# 4M の見本の設定。どの値も、対応するフラグ（--model・--max-attempts など）で上書きできる。
+model: gpt-6-luna
+input:
+  id: id
+  text: [場所, 内容]
+# 書かなければ、次の値になる。
+# method: bprime      # 選んだタグごとに、本文からの引用で答える
+# evidence: position  # 引用の列に、本文の中の位置を出す（text にすると引用の文）
+# rejudge: new        # 前に付けた行は、本文が変わらなければ付け直さない（all で付け直す）
+# batch: 20           # 1 回の束で、軸ごとに取り出す行の数
+# maxAttempts: 3      # 同じ設定・本文で失敗した行を試す回数の上限
+# concurrency: 4      # 同時に送る数
