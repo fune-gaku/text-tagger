@@ -95,7 +95,7 @@ Give the answer with `--answer <file>`, or on standard input with `--answer -`. 
 - The first row is the header. An empty or repeated column name stops
 - The id column (`input.id`) and the text columns (`input.text`) are named as the header names them. The id column cannot be a text column
 - Each row has as many cells as the header. A row with an empty id, or with an id another row has, stops. A row with nothing on it, and a row of empty cells, is passed over
-- Problems are listed together (up to 20), by row and column number, never with what a cell says
+- A mistake in the CSV's form (a quote never closed, for example) stops at the first, by its row number. Problems with the header, and then with the rows (the number of cells, the ids), are each listed together (up to 20), by row or column number, or by the setting that names a missing column (`input.text[0]`, for example). No cell's content is shown
 
 The text sent is the text columns, in the order of `input.text`, each as a line "name: value", joined with line breaks. Line breaks in a value become LF, a byte order mark is dropped, and a column whose value is only white space is left out. One row of the sample:
 
@@ -159,10 +159,10 @@ Only with `evidence: text` does the output CSV hold any of the text (the quotes)
 
 | `rejudge`       | The pairs it judges                                                                                                                                                                                                                                                                                                                                           |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new` (default) | Never a pair that failed up to the limit (`maxAttempts`) with the current key and text. Otherwise again a pair that failed, or has an attempt still open (one a stopped run was judging), with the current key and text. Of the rest, not a pair with a success for the same text (whatever its key); a pair with no result, or whose text changed, is judged |
+| `new` (default) | Never a pair that failed up to the limit (`maxAttempts`) with the current key and text. Otherwise again a pair that, with the current key and text, failed or has an attempt still open (one a stopped run was judging). Of the rest, not a pair with a success for the same text (whatever its key); a pair with no result, or whose text changed, is judged |
 | `all`           | Every pair, once each run (the failures are counted from 0 again)                                                                                                                                                                                                                                                                                             |
 
-With `new`, a change of key alone (another model, definition text or method) does not judge a success for the same text again: its `current` is `no` while the key differs (`yes` again with the old key; a pair that failed with the current key and text, or whose attempt was left open, is still tried again, as the table above says). To tag again with the new key, use `--rejudge all` or another `--out`.
+With `new`, a change of key alone (another model, definition text or method) does not judge a success for the same text again: its `current` is `no` while the key differs (`yes` again with the old key; a pair that, with the current key and text, failed or has an attempt left open is still tried again, as the table above says). To tag again with the new key, use `--rejudge all` or another `--out`.
 
 Within one run, `tag` does not open an attempt on the same pair again; a pair that failed is tried again in the next run, up to the limit. The request of one attempt may be sent again by the openai SDK when it fails (the question before sending says so). A pair at the limit keeps its earlier result, and that result's key and fingerprint decide its `current`.
 
