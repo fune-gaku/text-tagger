@@ -64,7 +64,7 @@ Flags win over the settings file. With no settings file, `--model`, `--id` and `
 
 `tag` stops before sending when a flag, a file, the settings or the CSV is wrong; when the lock is there; when `OPENAI_API_KEY` is not set; and when `OPENAI_LOG=debug`. When there are judgments to send, it also stops when its question gets an answer other than `y` or `yes` (in any case), and when standard input is not a terminal and `--yes` is not given (with none to send, it ends without asking).
 
-`tag`, `next` and `submit` end with 130 on SIGINT and 143 on SIGTERM. A first signal stops them after the file step that is running, and the lock is released; a second one stops them at once and leaves the lock. When the cleanup (releasing the lock, closing the state file and so on) does not end as it should, 1 takes the place of 0 too.
+`tag`, `next` and `submit` end with 130 on SIGINT and 143 on SIGTERM. A first signal stops them after the file step that is running, and the lock is released (or kept, with a message, when the state file may need checking or the lock cannot be removed). A second one stops them at once: a lock not yet being released is left, and one being released may be left; either way they say so. When the cleanup (releasing the lock, closing the state file and so on) does not end as it should, 1 takes the place of 0 too.
 
 When writing its JSON to standard output fails there and then, `prompt`, `check`, `next` or `submit` ends with 1 in place of 0. When the failure shows only later (the reader closed the pipe first, for example), it may still end with 0: treat a missing or unreadable JSON as no result, whatever the exit code.
 

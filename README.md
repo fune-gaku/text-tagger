@@ -50,7 +50,7 @@ Only the default method, B', returns quotes; method A does not. To get quotes af
 
 The output is UTF-8 with a byte order mark, and opens in a spreadsheet. A cell that starts with a character a spreadsheet reads as a formula (`=`, `+`, `-`, `@` and others) gets a leading `'`, ids included. To match such ids by machine, use the state file.
 
-Beside the output come `result.state.jsonl` (the state file) and `result.run.json` (the run record). The state file keeps each judgment's result; run the same command again and it sends only the rows with no result, the rows whose text changed, the rows that failed and the rows a stopped run left unfinished (a failed judgment is tried again up to a set number of times). The run record keeps the definition's name and version, the settings (not the id and text columns' names, nor the input's encoding), the counts and the tokens; it keeps no text.
+Beside the output come `result.state.jsonl` (the state file) and `result.run.json` (the run record). The state file keeps each judgment's result; run the same command again and it sends only the rows with no result, the rows whose text changed, and the rows that failed, or that a stopped run left unfinished, with that definition and those settings (a failed judgment is tried again up to a set number of times; the rules are in [Usage](docs/usage.md#going-on-from-where-a-run-stopped)). The run record keeps the definition's name and version, the settings (not the id and text columns' names, nor the input's encoding), the counts and the tokens; it keeps no text.
 
 ## Writing your own definition
 
