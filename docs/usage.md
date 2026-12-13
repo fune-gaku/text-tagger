@@ -126,7 +126,7 @@ There is one kept result for each row on each axis. A success replaces it; a fai
 
 Two examples of these rules:
 
-- After tagging with method A, switch to B' and run with `rejudge: new`: a row whose text is the same is not judged again, and A's result (with no quotes) stays. It has tags, its quotes are empty and `current` is `no`
+- After tagging with method A, switch to B' and run with `rejudge: new`: changing the method alone does not judge a row with the same text again, so A's result (with no quotes) stays. It has tags, its quotes are empty and `current` is `no`
 - Judge again with `rejudge: all`, and fail: the earlier result stays, with its tags and quotes, and `failure` shows the failure (`current` is decided by the earlier result's key and fingerprint)
 
 ### The quotes column
@@ -162,7 +162,7 @@ Only with `evidence: text` does the output CSV hold any of the text (the quotes)
 | `new` (default) | Never a pair that failed up to the limit (`maxAttempts`) with the current key and text. Otherwise again a pair that failed, or has an attempt still open (one a stopped run was judging), with the current key and text. Of the rest, not a pair with a success for the same text (whatever its key); a pair with no result, or whose text changed, is judged |
 | `all`           | Every pair, once each run (the failures are counted from 0 again)                                                                                                                                                                                                                                                                                             |
 
-With `new`, a change of key alone (another model, definition text or method) does not judge a success for the same text again: its `current` becomes `no`. To tag again with the new key, use `--rejudge all` or another `--out`.
+With `new`, a change of key alone (another model, definition text or method) does not judge a success for the same text again: its `current` becomes `no` (a pair that failed with the current key and text, or whose attempt was left open, is still tried again, as the table above says). To tag again with the new key, use `--rejudge all` or another `--out`.
 
 Within one run, `tag` does not open an attempt on the same pair again; a pair that failed is tried again in the next run, up to the limit. The request of one attempt may be sent again by the openai SDK when it fails (the question before sending says so). A pair at the limit keeps its earlier result, and that result's key and fingerprint decide its `current`.
 
@@ -195,7 +195,7 @@ The route for an agent (Claude Code, Codex and others) that answers each judgmen
 - The result is the JSON. When there is none, or it cannot be read, stop, whatever the exit code. With 130 or 143, do not use the JSON
 - Run one agent on an output. A second `next` takes the judgment handed out before it again, and the first answer becomes stale
 - `next` does not take `rejudge: all`: each `next` is a process of its own, so the same judgments would come back for ever. To tag again, use another `--out`
-- On an output that has successes, a row whose text is the same is not tagged again (even one tagged by another model, another agent or `tag`)
+- A row with a success for the same text is not tagged again just because the model, the agent or the definition changed (a success from `tag` too)
 - `result.run.json` is written by `tag` alone. After `next` and `submit`, an earlier `tag`'s `run.json` may be there, but it does not count what this route tagged
 
 ### What it guards, and what it does not

@@ -54,7 +54,7 @@ Any other key stops. So do:
 
 `version` is a label for the people who keep the definition. `tag` writes it, with the definition's name, in the run record (`result.run.json`), so you can tell which version a run used. It is not part of a judgment's key, so raising it is no reason to judge again. Raise it whenever an axis or a choice changes.
 
-An axis's label and description and its choices are part of the text sent for that axis, so changing them changes that axis's key, and its earlier results show `current` `no` (adding an axis leaves the others' results as they are). With the default `rejudge: new`, a row whose text is the same is not judged again: to tag again with the new definition, use `--rejudge all` or another `--out`.
+An axis's label and description and its choices are part of the text sent for that axis, so changing them changes that axis's key, and its earlier results show `current` `no` (adding an axis leaves the others' results as they are). With the default `rejudge: new`, changing the definition alone does not judge again a row whose text is the same: to tag again with the new definition, use `--rejudge all` or another `--out`.
 
 ## Settings
 

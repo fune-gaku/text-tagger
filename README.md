@@ -30,7 +30,7 @@ npx @fune-gaku/text-tagger tag definition.yaml --settings settings.yaml --input 
 
 Before sending, it shows how many judgments it will send and to which model, and asks (`y` sends). Add `--yes` to send without being asked. The sample's settings name the model `gpt-6-luna`; `--model <name>` picks another (on the first run too).
 
-To tag a `result.csv` again with another model, add `--rejudge all` or use another `--out`: by default (`rejudge: new`), a row that already has a success for the same text is not judged again.
+To tag a `result.csv` again with another model, add `--rejudge all` or use another `--out`: by default (`rejudge: new`), changing the model alone does not judge again a row that already has a success for the same text.
 
 The sample is there to show how the tool works, not to show that its 4M judgments are right.
 
