@@ -89,7 +89,7 @@ Run one of these at a time on an output. A second `next` on the same output take
 
 `next` leaves alone a row that already has a result for the same text, even one from another model or agent, or from `text-tagger tag`. To tag again with another definition or settings, or with the same ones, use another `--out`.
 
-The run record beside an output (`<output>.run.json`) is written by `text-tagger tag` alone: this route writes none, and an old one does not count what you tagged.
+The run record beside an output (for `result.csv`, `result.run.json`) is written by `text-tagger tag` alone: this route writes none, and an old one does not count what you tagged.
 
 ## When it is done
 

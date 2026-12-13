@@ -40,7 +40,7 @@ axes:
 - `id`: letters, digits, `_` and `-`, unique among the axes. It names the output's columns.
 - `label` and `description`: what the axis decides, in the words the model reads.
 - `choices`: each with a `name` (unique on its axis) and a `description` that says when it applies. Write the descriptions so that two choices are easy to tell apart.
-- `version`: a string. Raise it whenever an axis or a choice changes, so that results can be told apart by the definition they came from.
+- `version`: a string, a label for the people who keep the definition. `text-tagger tag` writes it, with `name`, in the run record beside its output (for `result.csv`, `result.run.json`). It is not part of a judgment's key, so raising it tags nothing again. Raise it whenever an axis or a choice changes. Such a change alters what the model is sent, so results tagged before it show `current` `no`. With the default `rejudge: new`, a row whose text has not changed is not tagged again: to tag again with the new definition, use `--rejudge all` or another `--out`.
 
 ## The settings
 
