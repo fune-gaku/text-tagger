@@ -70,16 +70,16 @@ Keep both the same from start to end: they are part of each judgment's key, and 
 
 4. Go on, or stop, by the exit code and the JSON:
 
-   | Command  | Exit code and JSON                                                                      | Then                                                                               |
-   | -------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-   | `next`   | 0, `"done": false`                                                                      | Answer it (steps 2 and 3)                                                          |
-   | `next`   | 0 or 1, `"done": true`                                                                  | Finish (below). 1: some judgments failed every attempt                             |
-   | `submit` | 0, `"status": "written"`, `"ok": true`                                                  | `next`                                                                             |
-   | `submit` | 1, `"status": "written"`, `"ok": false`                                                 | `next`. The same judgment may come back: answer it again, minding the `violations` |
-   | `submit` | 1, `"status": "stale"`                                                                  | `next`                                                                             |
-   | Either   | Anything else: 2, 130 or 143 (even with JSON), 1 with no JSON, `"status": "unrecorded"` | Stop, and tell the user what text-tagger wrote to standard error                   |
+   | Command  | Exit code and JSON                                                                                                     | Then                                                                               |
+   | -------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+   | `next`   | 0, `"done": false`                                                                                                     | Answer it (steps 2 and 3)                                                          |
+   | `next`   | 0 or 1, `"done": true`                                                                                                 | Finish (below). 1: some judgments failed every attempt                             |
+   | `submit` | 0, `"status": "written"`, `"ok": true`                                                                                 | `next`                                                                             |
+   | `submit` | 1, `"status": "written"`, `"ok": false`                                                                                | `next`. The same judgment may come back: answer it again, minding the `violations` |
+   | `submit` | 1, `"status": "stale"`                                                                                                 | `next`                                                                             |
+   | Either   | Anything else: 2, 130 or 143 (even with JSON), no JSON or JSON you cannot read (even with 0), `"status": "unrecorded"` | Stop, and tell the user what text-tagger wrote to standard error                   |
 
-   JSON with 0 or 1 also means that text-tagger released its lock.
+   The result is the JSON: the exit code alone does not say that it reached you. JSON with 0 or 1 also means that text-tagger released its lock.
 
 Run one of these at a time on an output. A second `next` on the same output takes the judgment handed out before it again, and the first one's answer becomes stale.
 

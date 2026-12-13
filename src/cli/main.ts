@@ -149,9 +149,9 @@ async function command(args: readonly string[], io: Io, system: System, unwritte
     return 2;
   }
   const code = await run(definitionPath, values, io, system);
-  if (code === 0 && PRINTS_RESULT.has(command) && unwritten()) {
+  if (PRINTS_RESULT.has(command) && unwritten()) {
     say("the result could not be written to standard output");
-    return 1;
+    return code === 0 ? 1 : code;
   }
   return code;
 }

@@ -688,6 +688,46 @@ describe("the output only after the cleanup", () => {
     },
   );
 
+  it.each([
+    [
+      "check with a violation",
+      (): Promise<string[]> => Promise.resolve(rowArgs("check", "r1", "topic", "--answer", "-")),
+    ],
+    [
+      "submit for an attempt that is not open",
+      async (): Promise<string[]> => {
+        await nextJudgment();
+        return routeArgs("submit", "--attempt", "not-an-attempt", "--answer", "-");
+      },
+    ],
+  ])("says so when the JSON of %s, which ends with 1, cannot be written", async (_what, make) => {
+    const ran = await runCli(await make(), { stdin: WRONG_CHOICE, failingStreams: true });
+    expect(ran.code).toBe(1);
+    expect(ran.stderr).toContain("the result could not be written to standard output");
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
+  it("ends next with 1 and prints nothing when the folder cannot be synced after the output is put in place", async () => {
+    await tagAll();
+    const before = readText(path("out.csv"));
+    let renamed = false;
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "rename" && at === path("out.csv")) renamed = true;
+        else if (renamed && call === "syncDir") throw failWith("EIO");
+      },
+    });
+    // Another model: every result is no longer current, so the output changes.
+    const ran = await runCli(routeArgs("next", "--model", "b-model", "--max-attempts", "1"), { fs });
+    expect(renamed).toBe(true);
+    expect(ran.code).toBe(1);
+    expect(ran.stdout).toBe("");
+    expect(ran.stderr).toContain(`cannot write ${path("out.csv")} (EIO)`);
+    // The new output is in place, but whether it outlasts a power cut is not known: as tag, 1.
+    expect(readText(path("out.csv"))).not.toBe(before);
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
   it("ends with 130 when a signal comes as the JSON is being written out, with the lock released", async () => {
     const exits: number[] = [];
     const handlers = new Map<Signal, () => void>();
