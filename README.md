@@ -38,13 +38,13 @@ The sample is there to show how the tool works, not to show that its 4M judgment
 
 `result.csv` has a header row; after the id column come these columns for each axis (the sample has one axis, `factor_4m`):
 
-| Column           | What it holds                                                                                                                                                                      |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<axis>`         | The tags, one per line                                                                                                                                                             |
-| `<axis>.quotes`  | The quote behind each tag. By default its place in the text sent (`Man [12,20]`); with `evidence: text`, the quoted words (`Man: 急ぎの注文が重なり`)                              |
-| `<axis>.key`     | The key of the judgment that gave the result, made from the agent, the model, the text sent (the axis's label and description, and its choices), the answer's shape and the method |
-| `<axis>.current` | `yes` if the result is for the current key and text, otherwise `no`; empty when there is no result                                                                                 |
-| `<axis>.failure` | When a judgment failed with the current key and text: the last failure's kinds and the attempts (`choice (attempts 1 of 3)`, for example)                                          |
+| Column           | What it holds                                                                                                                                                                                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<axis>`         | The tags, one per line                                                                                                                                                                                                                                                |
+| `<axis>.quotes`  | The quote behind each tag. By default its place in the text sent (`Man [12,20]`); with `evidence: text`, the quoted words (`Man: 急ぎの注文が重なり`)                                                                                                                 |
+| `<axis>.key`     | The key of the judgment that gave the result, made from the agent, the model, the system text sent (the axis's label and description, and its choices), the user template, the answer's shape and the method. The row's text is not in the key but in the fingerprint |
+| `<axis>.current` | `yes` if the result is for the current key and text, otherwise `no`; empty when there is no result                                                                                                                                                                    |
+| `<axis>.failure` | When a judgment failed with the current key and text: the last failure's kinds and the attempts (`choice (attempts 1 of 3)`, for example)                                                                                                                             |
 
 Only the default method, B', returns quotes; method A does not. To get quotes after tagging with A, switch to B' and add `--rejudge all`, or use another `--out`. How places are counted, and how each column is decided, is in [Usage](docs/usage.md).
 

@@ -66,7 +66,7 @@ Flags win over the settings file. With no settings file, `--model`, `--id` and `
 
 `tag`, `next` and `submit` end with 130 on SIGINT and 143 on SIGTERM. A first signal stops them after the file step that is running, and the lock is released; a second one stops them at once and leaves the lock. When the cleanup (releasing the lock, closing the state file and so on) does not end as it should, 1 takes the place of 0 too.
 
-When `prompt`, `check`, `next` or `submit` cannot write its JSON to standard output, 1 takes the place of 0.
+When writing its JSON to standard output fails there and then, `prompt`, `check`, `next` or `submit` ends with 1 in place of 0. When the failure shows only later (the reader closed the pipe first, for example), it may still end with 0: treat a missing or unreadable JSON as no result, whatever the exit code.
 
 ### The JSON on standard output
 
@@ -145,11 +145,11 @@ A position is a place in the text sent: start is in it, end is not. It counts as
 
 With `--out result.csv`, these come in the same folder:
 
-| File                 | What it holds                                                                                                                                                                                                                    |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `result.state.jsonl` | The state file: each judgment's attempts and outcomes, one JSON object per line, only ever added to. It keeps ids, keys, fingerprints, tags, the quotes' places and the kinds of violation; never the text or the answer         |
-| `result.lock`        | The lock, there only while a command runs                                                                                                                                                                                        |
-| `result.run.json`    | `tag`'s run record: the definition's name and version, the settings (without `input` or the input's encoding), counts for each axis and in all, tokens, the packages' versions and the times. No text, no column names, no paths |
+| File                 | What it holds                                                                                                                                                                                                                                                                                                          |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `result.state.jsonl` | The state file: each judgment's attempts and outcomes, one JSON object per line, added to. If its last line was cut off, the next run moves that part to `result.state.<id>.cut` and cuts it away. It keeps ids, keys, fingerprints, tags, the quotes' places and the kinds of violation; never the text or the answer |
+| `result.lock`        | The lock, there only while a command runs                                                                                                                                                                                                                                                                              |
+| `result.run.json`    | `tag`'s run record: the definition's name and version, the settings (without `input` or the input's encoding), counts for each axis and in all, tokens, the packages' versions and the times. No text, no input CSV column names, no paths (the axis ids are kept)                                                     |
 
 Only with `evidence: text` does the output CSV hold any of the text (the quotes).
 

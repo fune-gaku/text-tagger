@@ -8,5 +8,5 @@ input:
 # evidence: position  # 引用の列に、本文の中の位置を出す（text にすると引用の文）
 # rejudge: new        # 前に付けた行は、本文が変わらなければ付け直さない（all で付け直す）
 # batch: 20           # 1 回の束で、軸ごとに取り出す行の数
-# maxAttempts: 3      # 同じ設定・本文で失敗した行を試す回数の上限
+# maxAttempts: 3      # 同じ鍵と本文で失敗した行を試す回数の上限（rejudge: all では実行ごとに数え直す）
 # concurrency: 4      # 同時に送る数

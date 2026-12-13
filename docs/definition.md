@@ -48,7 +48,7 @@ Any other key stops. So do:
 ## Writing one well
 
 - In each choice's description, say what it covers and what it does not. Where it is easy to hesitate, say which side a case falls on (in the 4M sample: a set procedure not followed is Man; no procedure, or an old one, is Management)
-- When two choices tend to fit the same text, say in their descriptions how they differ: the model picks by the descriptions alone
+- When two choices tend to fit the same text, say in their descriptions how they differ: the model picks by the axis's label and description and the choices' names and descriptions
 - In the axis's description, say how many may be picked, and what to do when none applies (pick none)
 - To try it, `text-tagger prompt` shows what would be sent and `text-tagger check` checks an answer (neither sends anything)
 
@@ -93,7 +93,7 @@ The answer names only the choices that apply, each with a quote from the text.
 ```
 
 - When none applies, the answer is an empty list (`{"tags": []}`). That is a success too
-- A name given twice gives its tag two quotes
+- A name given twice gives its tag one quote for each different place in the text (quotes found at the same place become one)
 - A quote is looked for in each text column's value, within that value, and the first place found is used. A quote of a column name alone, or one that runs across two columns, is not found, even though the text sent shows it
 - Quotes are matched after NFKC on each grapheme, with each run of white space (line breaks and tabs too) made one space; upper and lower case are kept apart. So a quote that is not the same as the text character for character may still be found. With `evidence: text`, the output holds the words actually cut from the text
 - If any quote is empty or not found, the answer fails with a `quote` violation, and none of its tags is kept
