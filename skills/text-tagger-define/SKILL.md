@@ -1,6 +1,6 @@
 ---
 name: text-tagger-define
-description: Write or change the definition file and the settings file for text-tagger, a tool that tags texts with the choices a definition lists, using an LLM, and quotes the words behind each tag. Use when the user wants to set text-tagger up for a kind of text, add or change an axis or its choices, or fix a definition or settings file that does not validate.
+description: Write or change the definition file and the settings file for text-tagger, a tool that tags texts with the choices a definition lists, using an LLM, and with its default method quotes the words behind each tag. Use when the user wants to set text-tagger up for a kind of text, add or change an axis or its choices, or fix a definition or settings file that does not validate.
 ---
 
 # Write a text-tagger definition and its settings
@@ -16,7 +16,7 @@ Ask:
 - for each axis: what it decides, and its choices, each with a description of when it applies;
 - the model to use, if they will tag with `text-tagger tag`.
 
-Do not ask for the texts themselves, and do not open the CSV or any other file of texts: only the tagging skill reads texts, after the user has said they trust them. When an example helps, make one up.
+Do not ask for the texts themselves, and do not open the CSV or any other file of texts: only the tagging skill reads texts, after the user has said they or their organization wrote them, and trust them. When an example helps, make one up.
 
 The definition is the user's work. Write it only to the files they asked for, and do not send it or quote it anywhere else.
 
@@ -40,7 +40,7 @@ axes:
 - `id`: letters, digits, `_` and `-`, unique among the axes. It names the output's columns.
 - `label` and `description`: what the axis decides, in the words the model reads.
 - `choices`: each with a `name` (unique on its axis) and a `description` that says when it applies. Write the descriptions so that two choices are easy to tell apart.
-- `version`: a string. Raise it whenever an axis or a choice changes, so that results can be told apart by the definition they came from.
+- `version`: a string, a label for the people who keep the definition. `text-tagger tag` writes it, with `name`, in the run record beside its output (for `result.csv`, `result.run.json`). It is not part of a judgment's key, so raising it tags nothing again. Raise it whenever an axis or a choice changes. A change to an axis's label, description or choices alters what is sent for that axis, so that axis's results tagged before it show `current` `no` (`yes` again if it is set back; adding an axis leaves the others' results as they are). With the default `rejudge: new`, changing the definition does not make every row whose text has not changed be tagged again: to tag again with the new definition, use `--rejudge all` or another `--out`.
 
 ## The settings
 
@@ -51,7 +51,7 @@ input:
   text: [review]
 ```
 
-`model` and `input` are needed. The others have defaults: `method` (`bprime`: each tag quotes the text; `a`: names only, with `evidence: none`), `evidence` (`position`, `text` or `none`: what the output shows for each quote), `rejudge`, `batch`, `maxAttempts`, `concurrency`, and `agent` (`openAIAgent` for `text-tagger tag`; `agent:<name>` when an agent answers by itself).
+`model` and `input` are needed. The others have defaults: `method` (`bprime`: each tag quotes the text; `a`: a required `reasoning`, then the names without quotes, with `evidence: none`), `evidence` (`position`, `text` or `none`: what the output shows for each quote), `rejudge`, `batch`, `maxAttempts`, `concurrency`, and `agent` (`openAIAgent` for `text-tagger tag`; `agent:<name>` when an agent answers by itself).
 
 ## Check
 

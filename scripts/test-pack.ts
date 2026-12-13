@@ -1,12 +1,15 @@
 // npm run test:pack: packs the package, installs the tarball into an empty folder from npm's cache
 // alone (no network, no install scripts), and runs test-pack/smoke.mjs there with Node and with
-// Deno, as someone who installs the package would load it, then test-pack/cli-smoke.mjs with Node. Deno runs with no network and no
-// writing, reading only that folder and the two environment variables the yaml package reads.
+// Deno, as someone who installs the package would load it, then test-pack/cli-smoke.mjs and
+// test-pack/example-smoke.mjs (with the 4M sample, examples/4m, copied into ./example) with Node.
+// Deno runs with no network and no writing, reading only that folder and the two environment
+// variables the yaml package reads.
 // TEXT_TAGGER_PACK_DIR names the folder (it must be empty or new) and keeps it afterwards, for CI to
 // run the smoke again with the oldest Node supported; without it, a new temp folder is removed.
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -54,8 +57,11 @@ try {
   run("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", `./${tarball}`], dir);
   copyFileSync(join(ROOT, "test-pack", "smoke.mjs"), join(dir, "smoke.mjs"));
   copyFileSync(join(ROOT, "test-pack", "cli-smoke.mjs"), join(dir, "cli-smoke.mjs"));
+  copyFileSync(join(ROOT, "test-pack", "example-smoke.mjs"), join(dir, "example-smoke.mjs"));
+  cpSync(join(ROOT, "examples", "4m"), join(dir, "example"), { recursive: true });
   process.stdout.write(`node ${process.version}: ${run(process.execPath, ["smoke.mjs"], dir)}`);
   process.stdout.write(`node ${process.version}: ${run(process.execPath, ["cli-smoke.mjs"], dir)}`);
+  process.stdout.write(`node ${process.version}: ${run(process.execPath, ["example-smoke.mjs"], dir)}`);
   const deno = run("deno", ["--version"], dir).split("\n")[0] ?? "deno";
   const denoArgs = [
     "run",
