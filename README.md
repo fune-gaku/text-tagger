@@ -93,7 +93,7 @@ ls "$(npm root -g)/@fune-gaku/text-tagger/skills"
 
 Copy the two folders there into `~/.claude/skills/` (Claude Code) or `~/.agents/skills/` (Codex); from a clone of the repository, its `skills/` folder works too. The steps are for a POSIX shell (`sh`, `bash`, `zsh`).
 
-**Use it only for texts you trust.** The agent reads each text in its conversation, so it may follow instructions written in a text, and this tool cannot limit the agent's tools. Using an agent on texts you do not trust would need a place with its tools, files, environment variables and network limited, and a new context for each text; the skill does not work that way. For texts you do not trust, use `tag`, which sends through the API to a model with no tools.
+**Use it only for texts that you or your organization wrote, and trust.** The agent reads each text in its conversation, so it may follow instructions written in a text, and this tool cannot limit the agent's tools. Using an agent on other texts would need a place with its tools, files, environment variables and network limited, and a new context for each text; the skill does not work that way. For other texts, use `tag`, which sends through the API to a model with no tools.
 
 ## Are the tags right?
 

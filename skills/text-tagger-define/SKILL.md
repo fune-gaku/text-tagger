@@ -1,6 +1,6 @@
 ---
 name: text-tagger-define
-description: Write or change the definition file and the settings file for text-tagger, a tool that tags texts with the choices a definition lists, using an LLM, and quotes the words behind each tag. Use when the user wants to set text-tagger up for a kind of text, add or change an axis or its choices, or fix a definition or settings file that does not validate.
+description: Write or change the definition file and the settings file for text-tagger, a tool that tags texts with the choices a definition lists, using an LLM, and with its default method quotes the words behind each tag. Use when the user wants to set text-tagger up for a kind of text, add or change an axis or its choices, or fix a definition or settings file that does not validate.
 ---
 
 # Write a text-tagger definition and its settings
@@ -40,7 +40,7 @@ axes:
 - `id`: letters, digits, `_` and `-`, unique among the axes. It names the output's columns.
 - `label` and `description`: what the axis decides, in the words the model reads.
 - `choices`: each with a `name` (unique on its axis) and a `description` that says when it applies. Write the descriptions so that two choices are easy to tell apart.
-- `version`: a string, a label for the people who keep the definition. `text-tagger tag` writes it, with `name`, in the run record beside its output (for `result.csv`, `result.run.json`). It is not part of a judgment's key, so raising it tags nothing again. Raise it whenever an axis or a choice changes. A change to an axis's label, description or choices alters what is sent for that axis, so that axis's results tagged before it show `current` `no` (adding an axis leaves the others' results as they are). With the default `rejudge: new`, changing the definition alone does not tag again a row whose text has not changed: to tag again with the new definition, use `--rejudge all` or another `--out`.
+- `version`: a string, a label for the people who keep the definition. `text-tagger tag` writes it, with `name`, in the run record beside its output (for `result.csv`, `result.run.json`). It is not part of a judgment's key, so raising it tags nothing again. Raise it whenever an axis or a choice changes. A change to an axis's label, description or choices alters what is sent for that axis, so that axis's results tagged before it show `current` `no` (`yes` again if it is set back; adding an axis leaves the others' results as they are). With the default `rejudge: new`, changing the definition alone does not tag again a row whose text has not changed: to tag again with the new definition, use `--rejudge all` or another `--out`.
 
 ## The settings
 

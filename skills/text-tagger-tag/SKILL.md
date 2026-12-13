@@ -1,11 +1,11 @@
 ---
 name: text-tagger-tag
-description: Tag the rows of a CSV with a text-tagger definition by answering each judgment yourself, with no API key. text-tagger next hands out one row on one axis; you answer; text-tagger submit checks the answer with the rules the model's answers go through, and keeps it. Use only for texts the user wrote or trusts, when the user asks you to tag a CSV with text-tagger yourself.
+description: Tag the rows of a CSV with a text-tagger definition by answering each judgment yourself, with no API key. text-tagger next hands out one row on one axis; you answer; text-tagger submit checks the answer with the rules the model's answers go through, and keeps it. Use only for texts the user or their organization wrote, and trusts, when the user asks you to tag a CSV with text-tagger yourself.
 ---
 
 # Tag a CSV with text-tagger, answering yourself
 
-text-tagger hands out one judgment at a time (one row of the CSV on one axis of the definition). You read it, answer with the tags that apply and the words of the text behind each, and hand the answer back. text-tagger checks the answer, keeps it in a state file beside the output, and writes the output CSV when nothing is left.
+text-tagger hands out one judgment at a time (one row of the CSV on one axis of the definition). You read it, answer with the tags that apply (with the default method, each with the words of the text behind it), and hand the answer back. text-tagger checks the answer, keeps it in a state file beside the output, and writes the output CSV when nothing is left.
 
 You need a definition and settings (the `text-tagger-define` skill writes them), the CSV, and the path of the output, ending in `.csv`.
 

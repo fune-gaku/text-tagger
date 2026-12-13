@@ -62,7 +62,7 @@ Flags win over the settings file. With no settings file, `--model`, `--id` and `
 | `next`     | It handed out a judgment; or none is left and none reached the limit | None is left and some reached the limit; or an append to the state file, or writing the output CSV, failed                                                          | It stopped before starting (a state file that cannot be opened or read too)    |
 | `submit`   | The answer passed and was kept                                       | The answer did not pass (and was kept), was stale, or was not recorded                                                                                              | It stopped before starting (an answer or a state file that cannot be read too) |
 
-`tag` stops before sending when a flag, a file, the settings or the CSV is wrong; when the lock is there; when `OPENAI_API_KEY` is not set; when `OPENAI_LOG=debug`; when its question gets an answer other than `y` or `yes` (in any case); and when standard input is not a terminal and `--yes` is not given.
+`tag` stops before sending when a flag, a file, the settings or the CSV is wrong; when the lock is there; when `OPENAI_API_KEY` is not set; and when `OPENAI_LOG=debug`. When there are judgments to send, it also stops when its question gets an answer other than `y` or `yes` (in any case), and when standard input is not a terminal and `--yes` is not given (with none to send, it ends without asking).
 
 `tag`, `next` and `submit` end with 130 on SIGINT and 143 on SIGTERM. A first signal stops them after the file step that is running, and the lock is released; a second one stops them at once and leaves the lock. When the cleanup (releasing the lock, closing the state file and so on) does not end as it should, 1 takes the place of 0 too.
 
@@ -162,7 +162,7 @@ Only with `evidence: text` does the output CSV hold any of the text (the quotes)
 | `new` (default) | Never a pair that failed up to the limit (`maxAttempts`) with the current key and text. Otherwise again a pair that failed, or has an attempt still open (one a stopped run was judging), with the current key and text. Of the rest, not a pair with a success for the same text (whatever its key); a pair with no result, or whose text changed, is judged |
 | `all`           | Every pair, once each run (the failures are counted from 0 again)                                                                                                                                                                                                                                                                                             |
 
-With `new`, a change of key alone (another model, definition text or method) does not judge a success for the same text again: its `current` becomes `no` (a pair that failed with the current key and text, or whose attempt was left open, is still tried again, as the table above says). To tag again with the new key, use `--rejudge all` or another `--out`.
+With `new`, a change of key alone (another model, definition text or method) does not judge a success for the same text again: its `current` is `no` while the key differs (`yes` again with the old key; a pair that failed with the current key and text, or whose attempt was left open, is still tried again, as the table above says). To tag again with the new key, use `--rejudge all` or another `--out`.
 
 Within one run, `tag` does not open an attempt on the same pair again; a pair that failed is tried again in the next run, up to the limit. The request of one attempt may be sent again by the openai SDK when it fails (the question before sending says so). A pair at the limit keeps its earlier result, and that result's key and fingerprint decide its `current`.
 
@@ -200,6 +200,6 @@ The route for an agent (Claude Code, Codex and others) that answers each judgmen
 
 ### What it guards, and what it does not
 
-- The skill copies the input into a new folder, asks the user whether its texts are trusted, then uses only the copy. Another process writing into the user's folders while it works is outside what it guards
+- The skill copies the input into a new folder, asks the user whether its texts were written by them or their organization and are trusted, then uses only the copy. Another process writing into the user's folders while it works is outside what it guards
 - This tool keeps no text and no answer in the state file, the output (except with `evidence: text`) or its messages. The agent's own record (each text `next` handed out, and the quotes in its answers) is outside what this tool can promise
 - `tag` stops with exit code 2 before reading anything when `OPENAI_LOG=debug`, and before the next batch when it is set while running: with it, the openai SDK logs the details of requests and answers
