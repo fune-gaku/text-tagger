@@ -47,7 +47,7 @@ The setting flags are `--settings`, `--encoding`, `--model`, `--agent`, `--metho
 - `--answer <file>` or `--answer -` (standard input): the answer for `check` and `submit`
 - `--attempt <id>`: the attempt id that `next` handed out
 
-Flags win over the settings file. With no settings file, `--model`, `--id` and `--text` are enough (`validate` takes `--settings` only).
+Flags win over the settings file. With no settings file, `--model`, `--id` and `--text` are enough, except that `agent` defaults to `openAIAgent`, so `next` and `submit` also need `--agent agent:<name>` (see [The agent's route](#the-agents-route-next-and-submit)). `validate` takes `--settings` only.
 
 `tag` reads the OpenAI API key from the environment variable `OPENAI_API_KEY` only: it cannot be given as a flag or in the settings file.
 

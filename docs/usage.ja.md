@@ -47,7 +47,7 @@ text-tagger <コマンド> <定義> [フラグ]
 - `--answer <ファイル>` か `--answer -`（標準入力）: `check`・`submit` の答え
 - `--attempt <id>`: `next` が渡した試行の id
 
-フラグは設定ファイルに勝ちます。設定ファイルが無くても、`--model`・`--id`・`--text` があれば動きます（`validate` は `--settings` しか受け付けません）。
+フラグは設定ファイルに勝ちます。設定ファイルが無くても、`--model`・`--id`・`--text` があれば動きます。ただし `agent` の既定は `openAIAgent` なので、`next`・`submit` には `--agent agent:<名前>` も要ります（[エージェントの経路](#エージェントの経路nextsubmit)）。`validate` は `--settings` しか受け付けません。
 
 `tag` は OpenAI の API キーを環境変数 `OPENAI_API_KEY` からだけ読みます。フラグや設定ファイルには書けません。
 
