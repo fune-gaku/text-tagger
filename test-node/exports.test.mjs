@@ -16,6 +16,7 @@ test("the main entry exports these values and no others", async () => {
     "TaggingError",
     "answerCheckAgent",
     "assembleText",
+    "checkAnswer",
     "checkDefinition",
     "checkSettings",
     "countAgent",

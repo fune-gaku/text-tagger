@@ -30,7 +30,7 @@ export type AnswerCheck = { data: unknown; violations: Violation[] };
  * (parse, choice for a value outside the list, shape for the rest), never an exception, and the
  * violations carry kinds and counts only, never values. data is null unless the answer is valid.
  */
-export function checkAnswer(text: string, schema: Record<string, unknown>): AnswerCheck {
+export function checkAnswerSchema(text: string, schema: Record<string, unknown>): AnswerCheck {
   const answer = readAnswer(text);
   if (!answer.ok) return { data: null, violations: [{ kind: "parse", count: 1 }] };
   const validate = new Ajv({ strict: true, allErrors: true }).compile(schema);
@@ -47,7 +47,7 @@ const answerCheckAgentFunction: AgentFunction<Record<string, never>, AnswerCheck
   if (!isRecord(schema)) throw new Error("answerCheckAgent: schema must be an object");
   // A refusal comes back with no text: the model gave no answer to read, so it is a parse violation.
   if (text === null) return Promise.resolve({ data: null, violations: [{ kind: "parse", count: 1 }] });
-  return Promise.resolve(checkAnswer(text, schema));
+  return Promise.resolve(checkAnswerSchema(text, schema));
 };
 
 const SAMPLE_SCHEMA = {

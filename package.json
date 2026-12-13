@@ -22,7 +22,8 @@
     "text-tagger": "dist/cli/bin.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "skills"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

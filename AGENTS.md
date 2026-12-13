@@ -8,10 +8,13 @@ here. The README holds only the title until the tool works; do not fill it in be
 
 A tagger: given a definition file (axes, each with choices and their descriptions), an LLM picks
 the choices that apply to each text and quotes the words in the text behind each pick. It is a
-TypeScript package built on GraphAI, with a CLI. It is under construction: the definition checks,
-the graphs, `runTagging` (one pass from code: each axis, one batch of rows from a store) and the CLI's
-`validate` and `tag` (a CSV in, a CSV out, with a state file beside the output) are in place; the
-one-row commands (`prompt`, `check`, `next`, `submit`) arrive in the next pull request.
+TypeScript package built on GraphAI, with a CLI and two agent skills. It is under construction: the
+definition checks, the graphs, `runTagging` (one pass from code: each axis, one batch of rows from a
+store) and `checkAnswer` (one answer checked as `runTagging` checks the model's) are in place. So is
+the CLI: `validate`; `tag` (a CSV in, a CSV out, with a state file beside the output); `prompt` and
+`check` (one row on one axis, nothing kept); and `next` and `submit` (an agent answers one judgment at
+a time, through the same state file and lock as `tag`). The skills in `skills/` (`text-tagger-define`
+and `text-tagger-tag`) ship in the package; the sample, the README and the release come next.
 
 ## Run after a change
 

@@ -20,6 +20,8 @@ export type FileStore = Store &
   ExhaustedCounter & {
     /** A copy of the row's record on the axis. */
     entry(axis: string, id: string): Entry | undefined;
+    /** The open attempt with this id: its axis and row, and the key and fingerprint it was opened for. */
+    findOpen(attempt: string): FoundAttempt | undefined;
     lastFailure(axis: string, id: string): LastFailure | undefined;
     /** Whether an append failed: nothing more is written in this run. */
     readonly failed: boolean;
@@ -27,6 +29,9 @@ export type FileStore = Store &
     readonly rollbackFailed: boolean;
     close(): Promise<void>;
   };
+
+/** An attempt that is open, and where. */
+export type FoundAttempt = { axis: string; id: string; key: string; fingerprint: string };
 
 /** The state file cannot be used as it is: which line, and why (never what the line says). */
 export class StateFileError extends Error {
@@ -36,8 +41,15 @@ export class StateFileError extends Error {
   }
 }
 
+/**
+ * The version of the events this writes. Raise it when what a field means changes: a file with
+ * events of an earlier version is refused, not read with the new meaning. 2: the fingerprint holds
+ * the spans as well as the text.
+ */
+const VERSION = 2;
+
 type OpenEvent = {
-  v: 1;
+  v: typeof VERSION;
   t: "open";
   axis: string;
   id: string;
@@ -46,10 +58,12 @@ type OpenEvent = {
   key: string;
   fingerprint: string;
 };
-type WriteEvent = { v: 1; t: "write"; axis: string; id: string; attempt: string; outcome: Outcome };
+type WriteEvent = { v: typeof VERSION; t: "write"; axis: string; id: string; attempt: string; outcome: Outcome };
 type Event = OpenEvent | WriteEvent;
 /** A line that is JSON, but not an event of the shape this file writes. */
 type Invalid = { invalid: true };
+/** A line an earlier version wrote (v: 1): its fingerprints mean something else. */
+type Older = { older: true };
 
 const NEWLINE = 0x0a;
 
@@ -155,6 +169,7 @@ async function readBack(options: FileStoreOptions, handle: Handle, rows: readonl
     line += 1;
     const event = parseLine(decoder, bytes.subarray(start, stop));
     if (event === null) throw damaged(path, line, "cannot be read");
+    if ("older" in event) throw older(path, line);
     const problem = state.replay(event);
     if (problem !== null) throw damaged(path, line, problem);
     start = stop + 1;
@@ -166,6 +181,8 @@ async function readBack(options: FileStoreOptions, handle: Handle, rows: readonl
     // off, or a broken line) is moved to a file of its own before the line is cut away.
     const tail = bytes.subarray(end);
     const event = parseLine(decoder, tail);
+    // An earlier version's line stops the run before anything is added or cut.
+    if (event !== null && "older" in event) throw older(path, line + 1);
     if (event !== null) {
       const problem = state.replay(event);
       if (problem !== null) throw damaged(path, line + 1, problem);
@@ -230,8 +247,17 @@ function damaged(path: string, line: number, reason: string): StateFileError {
   return new StateFileError(`the state file ${path} is damaged at line ${String(line)} (${reason})`);
 }
 
-/** The line's event; Invalid for JSON of another shape; null for a line that is not JSON at all. */
-function parseLine(decoder: { decode(input: Uint8Array): string }, bytes: Uint8Array): Event | Invalid | null {
+function older(path: string, line: number): StateFileError {
+  return new StateFileError(
+    `the state file ${path} was written by an earlier version of text-tagger (line ${String(line)}), whose fingerprints mean something else: use another --out, or remove the state file and tag again`,
+  );
+}
+
+/**
+ * The line's event; Older for a line of an earlier version; Invalid for JSON of another shape; null
+ * for a line that is not JSON at all.
+ */
+function parseLine(decoder: { decode(input: Uint8Array): string }, bytes: Uint8Array): Event | Invalid | Older | null {
   let value: unknown;
   try {
     value = JSON.parse(decoder.decode(bytes));
@@ -244,11 +270,12 @@ function parseLine(decoder: { decode(input: Uint8Array): string }, bytes: Uint8A
 const OPEN_KEYS = ["v", "t", "axis", "id", "attempt", "rejudge", "key", "fingerprint"];
 const WRITE_KEYS = ["v", "t", "axis", "id", "attempt", "outcome"];
 
-/** An event of the shape this file writes, and nothing more; Invalid otherwise. */
-function readEvent(value: unknown): Event | Invalid {
+/** An event of the shape this file writes, and nothing more; Older for v: 1; Invalid otherwise. */
+function readEvent(value: unknown): Event | Invalid | Older {
   if (!isPlainRecord(value)) return { invalid: true };
   const { v, t, axis, id, attempt } = value;
-  if (v !== 1 || !isFilled(axis) || !isFilled(id) || !isFilled(attempt)) return { invalid: true };
+  if (v === 1) return { older: true };
+  if (v !== VERSION || !isFilled(axis) || !isFilled(id) || !isFilled(attempt)) return { invalid: true };
   const keys = Object.keys(value);
   if (t === "open") {
     const { rejudge, key, fingerprint } = value;
@@ -292,6 +319,16 @@ class State {
 
   lastFailure(axis: string, id: string): LastFailure | undefined {
     return this.#failures.get(JSON.stringify([axis, id]));
+  }
+
+  findOpen(attempt: string): FoundAttempt | undefined {
+    for (const [axis, entries] of this.#entries) {
+      for (const [id, entry] of entries) {
+        const open = entry.open;
+        if (open?.attempt === attempt) return { axis, id, key: open.key, fingerprint: open.fingerprint };
+      }
+    }
+    return undefined;
   }
 
   /** Applies an event read back from the file; returns why it cannot be, or null. */
@@ -384,6 +421,7 @@ class Running {
       write: (target, outcome) => running.write(target, outcome),
       exhausted: (axis, key, maxAttempts) => Promise.resolve(running.exhausted(axis, key, maxAttempts)),
       entry: (axis, id) => copyEntry(running.#state.get(axis, id)),
+      findOpen: (attempt) => running.#state.findOpen(attempt),
       lastFailure: (axis, id) => running.#state.lastFailure(axis, id),
       get failed() {
         return running.#failed;
@@ -413,7 +451,7 @@ class Running {
       // Marked before the append is awaited, so a claim running at the same time passes this row by.
       this.#tried.add(mark);
       const event: OpenEvent = {
-        v: 1,
+        v: VERSION,
         t: "open",
         axis: request.axis,
         id: row.id,
@@ -437,7 +475,14 @@ class Running {
     // The outcome is read again as the file will be read back: what is appended is what passes.
     const outcome = readOutcome(given);
     if (outcome === null) return "unrecorded";
-    const event: WriteEvent = { v: 1, t: "write", axis: target.axis, id: target.id, attempt: target.attempt, outcome };
+    const event: WriteEvent = {
+      v: VERSION,
+      t: "write",
+      axis: target.axis,
+      id: target.id,
+      attempt: target.attempt,
+      outcome,
+    };
     try {
       return await this.#options.disk.queue.run(async () => {
         if (this.#state.get(target.axis, target.id)?.open?.attempt !== target.attempt) return "stale";

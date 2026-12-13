@@ -28,7 +28,10 @@ export function assembleText(
   return { text: lines.join("\n"), spans };
 }
 
-/** The sha256 (hex) of the text: a row is judged again when its text changes. */
-export async function fingerprint(text: string): Promise<string> {
-  return sha256Hex(text);
+/**
+ * The sha256 (hex) of the text and where its values are: a row is judged again when its text
+ * changes, and when only the split into columns changes (the quotes are checked inside the values).
+ */
+export async function fingerprint(text: string, spans: readonly Span[]): Promise<string> {
+  return sha256Hex(JSON.stringify([text, spans.map((span) => [span.start, span.end])]));
 }
