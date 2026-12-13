@@ -1,5 +1,6 @@
 // checkAnswer: one answer checked as runTagging checks the model's, with nothing sent or kept; what
 // it checks in what it is given; and the text and the answer staying out of what it throws or logs.
+import { GraphAILogger } from "graphai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Outcome, TaggingError, assembleText, checkAnswer, preparePrompts } from "../src/index.ts";
 import { DEFINITION, RECORDS, memory, mockSend, pass, recording, settingsWith, usage } from "./tagging-fixtures.ts";
@@ -81,6 +82,12 @@ describe("checkAnswer", () => {
     const spies = (["log", "info", "warn", "error", "debug"] as const).map((method) =>
       vi.spyOn(console, method).mockImplementation(() => undefined),
     );
+    // GraphAI's logger is one for the whole module, and other calls here have set it already: give
+    // it one that keeps what it is told, so only checkAnswer can keep it quiet.
+    const logged: unknown[] = [];
+    GraphAILogger.setLogger((...args: unknown[]) => {
+      logged.push(args);
+    });
     const prompt = { answerType: { name: "a", strict: true, schema: { type: SECRET } }, quotes: true };
     const error: unknown = await checkAnswer(prompt, { text: SECRET, spans: [] }, `{"tags":"${SECRET}"}`).catch(
       (caught: unknown) => caught,
@@ -89,5 +96,6 @@ describe("checkAnswer", () => {
     expect(error instanceof Error ? error.message : "").toMatch(/^the graph stopped \(\w+\)$/);
     expect(JSON.stringify(error)).not.toContain(SECRET);
     expect(spies.flatMap((spy) => spy.mock.calls)).toEqual([]);
+    expect(logged).toEqual([]);
   });
 });

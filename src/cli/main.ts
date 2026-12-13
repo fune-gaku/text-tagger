@@ -77,9 +77,13 @@ const COMMANDS: Record<string, (definitionPath: string, flags: Flags, io: Io, sy
 
 /** Runs the command line and returns the exit code. */
 export async function runCommand(args: readonly string[], given: Io, system: System): Promise<number> {
-  const io: Io = { ...given, stdout: unfailing(given.stdout), stderr: unfailing(given.stderr) };
+  let unwritten = false;
+  const stdout = unfailing(given.stdout, () => {
+    unwritten = true;
+  });
+  const io: Io = { ...given, stdout, stderr: unfailing(given.stderr) };
   try {
-    return await command(args, io, system);
+    return await command(args, io, system, () => unwritten);
   } catch (error) {
     // A tag run handles what fails once it has started; anything that reaches here came first.
     io.stderr.write(`text-tagger: ${describe(error)}\n`);
@@ -91,19 +95,23 @@ export async function runCommand(args: readonly string[], given: Io, system: Sys
  * The stream, but a write that throws is dropped: what the run prints never stops it from
  * putting the state file back, closing it or releasing the lock.
  */
-function unfailing(stream: Io["stdout"]): Io["stdout"] {
+function unfailing(stream: Io["stdout"], onFail: () => void = () => undefined): Io["stdout"] {
   return {
     write(text) {
       try {
         return stream.write(text);
       } catch {
+        onFail();
         return false;
       }
     },
   };
 }
 
-async function command(args: readonly string[], io: Io, system: System): Promise<number> {
+/** The commands whose result is the JSON they print: if it cannot be written, they have not succeeded. */
+const PRINTS_RESULT = new Set(["prompt", "check", "next", "submit"]);
+
+async function command(args: readonly string[], io: Io, system: System, unwritten: () => boolean): Promise<number> {
   const say = sayTo(io);
   let parsed: { values: Flags; positionals: string[] };
   try {
@@ -140,7 +148,12 @@ async function command(args: readonly string[], io: Io, system: System): Promise
     say(`${command} does not take --${extra[0] ?? ""}`);
     return 2;
   }
-  return run(definitionPath, values, io, system);
+  const code = await run(definitionPath, values, io, system);
+  if (code === 0 && PRINTS_RESULT.has(command) && unwritten()) {
+    say("the result could not be written to standard output");
+    return 1;
+  }
+  return code;
 }
 
 async function validate(

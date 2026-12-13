@@ -38,6 +38,13 @@ async function fromFile(fs: FileSystem, path: string): Promise<Uint8Array | null
   try {
     const stats = await handle.stat();
     if (!stats.isFile()) return `the answer file ${path} is not a file`;
+    // Where open cannot refuse a symbolic link (Windows), it follows one: the name must still be
+    // this file, and not a link, once it is open.
+    const named = await fs.lstat(path);
+    if (named.isSymbolicLink()) return `the answer file ${path} is a symbolic link`;
+    if (named.dev !== stats.dev || named.ino !== stats.ino) {
+      return `the answer file ${path} was changed while it was opened`;
+    }
     // One byte more than the most, so a file that grew after stat is still caught.
     const bytes = new Uint8Array(MOST_ANSWER_BYTES + 1);
     let offset = 0;

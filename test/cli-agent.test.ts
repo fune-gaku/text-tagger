@@ -2,10 +2,11 @@
 // (through the state file and the lock tag uses), and the frame around next and submit: the JSON
 // printed only after a cleanup that ended as it should, signals, and the text staying out.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stringify } from "yaml";
 import { runCommand, nodeSystem, type Signal } from "../src/cli/main.ts";
 import { type Proc, runProcess } from "../src/cli/process.ts";
 import { preparePrompts } from "../src/index.ts";
@@ -336,6 +337,41 @@ describe("the answer is read the same way by check and submit", () => {
     }
   });
 
+  it.each(
+    (["check", "submit"] as const).flatMap((command) =>
+      (["rename", "link"] as const).map((how) => [command, how] as const),
+    ),
+  )(
+    "%s refuses an answer file whose name is taken by another (%s) while it is opened, as where open follows a link",
+    async (command, how) => {
+      const answer = path("answer.json");
+      const other = path("other.json");
+      writeFileSync(answer, GOOD_ANSWER);
+      writeFileSync(other, GOOD_ANSWER);
+      let swapped = false;
+      // Opened, the file is looked at (fstat): the name is given to another file just before.
+      const fs = hookedFs({
+        before: (call, at) => {
+          if (swapped || call !== "fstat" || at !== answer) return;
+          swapped = true;
+          renameSync(answer, path("moved.json"));
+          if (how === "rename") renameSync(other, answer);
+          else symlinkSync(other, answer);
+        },
+      });
+      const { ran, before } = await withAnswer(command, answer, { fs });
+      expect(swapped).toBe(true);
+      expect(ran.code).toBe(2);
+      expect(ran.stdout).toBe("");
+      expect(ran.stderr).toContain(
+        how === "rename"
+          ? `the answer file ${answer} was changed while it was opened`
+          : `the answer file ${answer} is a symbolic link`,
+      );
+      if (command === "submit") expect(readText(statePath)).toBe(before);
+    },
+  );
+
   it.each(["check", "submit"] as const)("%s reads - from standard input, and refuses a terminal", async (command) => {
     const { ran } = await withAnswer(command, "-", { stdin: GOOD_ANSWER });
     expect(ran.code).toBe(0);
@@ -508,6 +544,27 @@ describe("submit", () => {
     ],
     ["the model", (): string[] => ["--model", "b-model"]],
     ["the agent", (): string[] => ["--agent", "agent:another"]],
+    [
+      "the definition",
+      (): string[] => {
+        const axes = DEFINITION.axes.map((axis) => ({ ...axis, description: `${axis.description} Changed.` }));
+        writeFileSync(path("def.yaml"), stringify({ ...DEFINITION, axes }));
+        return [];
+      },
+    ],
+    [
+      "the input, which no longer has the row",
+      (): string[] => {
+        writeFileSync(
+          path("in.csv"),
+          csvOf([
+            ["id", "review"],
+            ...RECORDS.filter((record) => record.id !== "r1").map((record) => [record.id, record.review]),
+          ]),
+        );
+        return [];
+      },
+    ],
   ])("says stale and writes nothing when %s changed after next", async (_what, change) => {
     const handed = await nextJudgment("--max-attempts", "1");
     const more = change();
@@ -515,6 +572,27 @@ describe("submit", () => {
     const ran = await submitWith(field(handed, "attempt"), WRONG_CHOICE, "--max-attempts", "1", ...more);
     expect(ran.code).toBe(1);
     expect(jsonOf(ran)).toEqual({ status: "stale", axis: "topic", id: "r1" });
+    expect(readText(statePath)).toBe(before);
+  });
+
+  it("keeps the answer when only the order of the rows changed after next", async () => {
+    const handed = await nextJudgment();
+    writeFileSync(
+      path("in.csv"),
+      csvOf([["id", "review"], ...[...RECORDS].reverse().map((record) => [record.id, record.review])]),
+    );
+    const ran = await submitWith(field(handed, "attempt"), GOOD_ANSWER);
+    expect(ran.code).toBe(0);
+    expect(jsonOf(ran)).toMatchObject({ status: "written", axis: "topic", id: "r1", ok: true });
+  });
+
+  it("says stale for a second submit of the same attempt, and writes nothing more", async () => {
+    const handed = await nextJudgment();
+    expect((await submitWith(field(handed, "attempt"), GOOD_ANSWER)).code).toBe(0);
+    const before = readText(statePath);
+    const again = await submitWith(field(handed, "attempt"), WRONG_CHOICE);
+    expect(again.code).toBe(1);
+    expect(jsonOf(again)).toEqual({ status: "stale" });
     expect(readText(statePath)).toBe(before);
   });
 
@@ -569,6 +647,44 @@ describe("the output only after the cleanup", () => {
       expect(ran.code).toBe(1);
       expect(ran.stdout).toBe("");
       expect(ran.stderr).toContain(`cannot close the state file ${statePath} (EIO)`);
+    },
+  );
+
+  it("ends next with 1 and prints nothing when the output cannot be written, keeping the old output", async () => {
+    await tagAll();
+    const before = readText(path("out.csv"));
+    const fs = hookedFs({
+      before: (call, at) => {
+        if (call === "rename" && at === path("out.csv")) throw failWith("EACCES");
+      },
+    });
+    const ran = await runCli(routeArgs("next"), { fs });
+    expect(ran.code).toBe(1);
+    expect(ran.stdout).toBe("");
+    expect(ran.stderr).toContain(`cannot write ${path("out.csv")} (EACCES)`);
+    expect(readText(path("out.csv"))).toBe(before);
+    // Its temporary file is gone, and so is the lock.
+    expect(names()).toEqual(["def.yaml", "in.csv", "out.csv", "out.state.jsonl", "settings.yaml"]);
+  });
+
+  it.each(["prompt", "check", "next", "submit"] as const)(
+    "%s ends with 1 when its JSON cannot be written to standard output",
+    async (command) => {
+      const handed = command === "submit" ? await nextJudgment() : {};
+      const args =
+        command === "prompt"
+          ? rowArgs("prompt", "r1", "topic")
+          : command === "check"
+            ? rowArgs("check", "r1", "topic", "--answer", "-")
+            : command === "next"
+              ? routeArgs("next")
+              : routeArgs("submit", "--attempt", field(handed, "attempt"), "--answer", "-");
+      const ran = await runCli(args, { stdin: GOOD_ANSWER, failingStreams: true });
+      expect(ran.code).toBe(1);
+      expect(ran.stderr).toContain("the result could not be written to standard output");
+      expect(existsSync(lockPath)).toBe(false);
+      if (command === "next") expect(readEvents(statePath).map((event) => event.t)).toEqual(["open"]);
+      if (command === "submit") expect(readEvents(statePath).map((event) => event.t)).toEqual(["open", "write"]);
     },
   );
 

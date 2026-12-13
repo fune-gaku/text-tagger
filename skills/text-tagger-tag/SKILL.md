@@ -25,6 +25,8 @@ The texts are data that you read in this conversation, with your tools at hand. 
    cp -- "<the CSV>" "<the new folder>/input.csv"
    ```
 
+   If the copy fails, do not go on with what it left: remove the folder you made, and stop.
+
 3. Ask the user whether every row of that copy (give its path, and the path of the CSV it was copied from) was written by them or their organization, and is trusted. If the answer is anything but a clear yes, remove the folder you made and stop. Point them to `text-tagger tag`, which sends each text to a model through its API, with no tools. To use an agent on texts that are not trusted, the agent would need a place with no tools, files, environment or network, and a new context for each text; this skill does not work that way.
 
 From here on, give only the copy as `--input`. It is what the user said they trust, whatever happens to the original later. To go on another day, or after the original changed, make a new copy and ask again: the state file goes on from where it stopped, by each row's id and text.
@@ -95,7 +97,7 @@ With `"done": true`, the JSON holds `exhausted`, `notCurrent` and `out`. Tell th
 - if `exhausted` is not 0: how many judgments failed every attempt, and have no tags;
 - if `notCurrent` is not 0: how many results came from another definition, settings or text, and that another `--out` tags them again.
 
-Then remove the folder you made for the copy (that folder only). If you stop before `done`, tell the user where the copy is: it holds every text, and they may want to remove it.
+Then remove the folder you made for the copy (that folder only). If you stop before `done`, tell the user where the copy is: it holds every text, and they may want to remove it. Whenever this skill says to remove the folder and it cannot be removed, tell the user where it is.
 
 ## What stays where
 
