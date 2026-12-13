@@ -18,7 +18,7 @@ It only picks from the choices: it does not score or summarize. Each text is sen
 
 ## Try it (the 4M sample)
 
-`examples/4m/` holds 20 made-up near-miss reports from workplaces on land, and a definition that picks the factors behind each from the 4M (Man, Machine, Media, Management).
+`examples/4m/` holds 20 made-up reports from workplaces on land (19 near misses, and one check that found nothing), and a definition that picks the factors behind each from the 4M (Man, Machine, Media, Management).
 
 You need Node 22.13 or later and an OpenAI API key (the environment variable `OPENAI_API_KEY`).
 
@@ -50,7 +50,7 @@ Only the default method, B', returns quotes; method A does not. To get quotes af
 
 The output is UTF-8 with a byte order mark, and opens in a spreadsheet. A cell that starts with a character a spreadsheet reads as a formula (`=`, `+`, `-`, `@` and others) gets a leading `'`, ids included. To match such ids by machine, use the state file.
 
-Beside the output come `result.state.jsonl` (the state file) and `result.run.json` (the run record). The state file keeps each judgment's result; run the same command again and it sends only the rows with no result, the rows whose text changed and the rows that failed (a failed judgment is tried again up to a set number of times). The run record keeps the definition's name and version, the settings, the counts and the tokens; it keeps no text.
+Beside the output come `result.state.jsonl` (the state file) and `result.run.json` (the run record). The state file keeps each judgment's result; run the same command again and it sends only the rows with no result, the rows whose text changed and the rows that failed (a failed judgment is tried again up to a set number of times). The run record keeps the definition's name and version, the settings (not the id and text columns' names, nor the input's encoding), the counts and the tokens; it keeps no text.
 
 ## Writing your own definition
 

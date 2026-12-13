@@ -53,18 +53,20 @@ Flags win over the settings file. With no settings file, `--model`, `--id` and `
 
 ### Exit codes
 
-| Command    | 0                                                                    | 1                                                                                                                                                                   | 2                                                              |
-| ---------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `validate` | The definition and the settings are valid                            | —                                                                                                                                                                   | Something is wrong (each problem with its file and place)      |
-| `tag`      | No failed, at-the-limit or other unfinished judgment is left         | A judgment failed, went stale, was not recorded, could not be claimed or reached the attempt limit; or the run stopped part-way, or the output could not be written | It stopped before sending (below)                              |
-| `prompt`   | It printed the JSON                                                  | —                                                                                                                                                                   | It could not                                                   |
-| `check`    | The answer passed                                                    | The answer did not pass (the JSON gives the kinds of violation)                                                                                                     | It could not check (the answer could not be read, for example) |
-| `next`     | It handed out a judgment; or none is left and none reached the limit | None is left and some reached the limit; or the state file or the output could not be read or written                                                               | It stopped before starting                                     |
-| `submit`   | The answer passed and was kept                                       | The answer did not pass (and was kept), was stale, or was not recorded                                                                                              | It stopped before starting (an answer that cannot be read too) |
+| Command    | 0                                                                    | 1                                                                                                                                                                   | 2                                                                              |
+| ---------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `validate` | The definition and the settings are valid                            | —                                                                                                                                                                   | Something is wrong (each problem with its file and place)                      |
+| `tag`      | No failed, at-the-limit or other unfinished judgment is left         | A judgment failed, went stale, was not recorded, could not be claimed or reached the attempt limit; or the run stopped part-way, or the output could not be written | It stopped before sending (below)                                              |
+| `prompt`   | It printed the JSON                                                  | —                                                                                                                                                                   | It could not                                                                   |
+| `check`    | The answer passed                                                    | The answer did not pass (the JSON gives the kinds of violation)                                                                                                     | It could not check (the answer could not be read, for example)                 |
+| `next`     | It handed out a judgment; or none is left and none reached the limit | None is left and some reached the limit; or an append to the state file, or writing the output CSV, failed                                                          | It stopped before starting (a state file that cannot be opened or read too)    |
+| `submit`   | The answer passed and was kept                                       | The answer did not pass (and was kept), was stale, or was not recorded                                                                                              | It stopped before starting (an answer or a state file that cannot be read too) |
 
 `tag` stops before sending when a flag, a file, the settings or the CSV is wrong; when the lock is there; when `OPENAI_API_KEY` is not set; when `OPENAI_LOG=debug`; when its question gets an answer other than `y`; and when standard input is not a terminal and `--yes` is not given.
 
-`tag`, `next` and `submit` end with 130 on SIGINT and 143 on SIGTERM. A first signal stops them after the file step that is running, and the lock is released; a second one stops them at once and leaves the lock. When the result cannot be written to standard output, 1 takes the place of 0.
+`tag`, `next` and `submit` end with 130 on SIGINT and 143 on SIGTERM. A first signal stops them after the file step that is running, and the lock is released; a second one stops them at once and leaves the lock. When the cleanup (releasing the lock, closing the state file and so on) does not end as it should, 1 takes the place of 0 too.
+
+When `prompt`, `check`, `next` or `submit` cannot write its JSON to standard output, 1 takes the place of 0.
 
 ### The JSON on standard output
 
@@ -78,7 +80,7 @@ Flags win over the settings file. With no settings file, `--model`, `--id` and `
 | `next` (none left)  | `"done": true`, `exhausted` (judgments at the attempt limit), `notCurrent` (cells whose `current` is `no`), `out`                                                    |
 | `submit`            | `status` (`written`, `stale` or `unrecorded`); with `written` and `unrecorded`, also `axis`, `id`, `ok` and `violations`; with `stale`, `axis` and `id` may come too |
 
-`system` and `user` are exactly what `tag` sends to the model (`user` holds the row's text). `answerType` is the answer's JSON Schema. `check` and `submit` print neither the text nor the answer.
+`system` and `user` are exactly what `tag` sends to the model (`user` holds the row's text). `answerType` is the answer's shape, with `name`, `strict` and `schema`: the answer's JSON Schema is `answerType.schema`. `check` and `submit` print neither the text nor the answer.
 
 The kinds of violation (`kind`): `parse` (cannot be read as JSON, including when the model refused to answer), `shape` (the answer has another shape), `choice` (a name that is not a choice), `quote` (a quote that is empty or not found in the text), and `error` (an error while sending or checking; the output's `failure` column adds the error's class name).
 
@@ -114,7 +116,7 @@ The first row is the header: `id`, then for each axis, in the definition's order
 
 | Column           | What decides it                                                                                                                                                                                                                                 |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<axis>`         | The kept result's tags (whatever its key), in the order of the choices, one per line. Empty with no result                                                                                                                                      |
+| `<axis>`         | The kept result's tags (whatever its key), in the order of the choices (names the definition no longer has after them), one per line. Empty with no result                                                                                      |
 | `<axis>.quotes`  | The quotes of the kept result's tags. Empty when the result's fingerprint is not the row's current one. Left out with `evidence: none`                                                                                                          |
 | `<axis>.key`     | The kept result's key                                                                                                                                                                                                                           |
 | `<axis>.current` | Empty with no result; `yes` when the result's key and fingerprint are the current ones; `no` otherwise                                                                                                                                          |
@@ -143,11 +145,11 @@ A position is a place in the text sent: start is in it, end is not. It counts as
 
 With `--out result.csv`, these come in the same folder:
 
-| File                 | What it holds                                                                                                                                                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `result.state.jsonl` | The state file: each judgment's attempts and outcomes, one JSON object per line, only ever added to. It keeps ids, keys, fingerprints, tags, the quotes' places and the kinds of violation; never the text or the answer |
-| `result.lock`        | The lock, there only while a command runs                                                                                                                                                                                |
-| `result.run.json`    | `tag`'s run record: the definition's name and version, the settings, counts for each axis and in all, tokens, the packages' versions and the times. No text, no column names, no paths                                   |
+| File                 | What it holds                                                                                                                                                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `result.state.jsonl` | The state file: each judgment's attempts and outcomes, one JSON object per line, only ever added to. It keeps ids, keys, fingerprints, tags, the quotes' places and the kinds of violation; never the text or the answer         |
+| `result.lock`        | The lock, there only while a command runs                                                                                                                                                                                        |
+| `result.run.json`    | `tag`'s run record: the definition's name and version, the settings (without `input` or the input's encoding), counts for each axis and in all, tokens, the packages' versions and the times. No text, no column names, no paths |
 
 Only with `evidence: text` does the output CSV hold any of the text (the quotes).
 

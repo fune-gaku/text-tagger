@@ -17,6 +17,8 @@ The main entry reads no files and imports no Node modules. Definitions, settings
 
 ## Running one pass
 
+The definition and the settings are the examples in [Definitions and settings](definition.md) (`definitionYaml` and `settingsYaml` hold those files' text).
+
 ```ts
 import { openAIAgent } from "@graphai/openai_agent";
 import { createMemoryStore, parseDefinition, parseSettings, runTagging } from "@fune-gaku/text-tagger";

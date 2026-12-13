@@ -17,6 +17,8 @@
 
 ## 1 回分を動かす
 
+定義と設定は、[定義と設定](definition.ja.md) の例（`definitionYaml`・`settingsYaml` はそれぞれのファイルの中身）とします。
+
 ```ts
 import { openAIAgent } from "@graphai/openai_agent";
 import { createMemoryStore, parseDefinition, parseSettings, runTagging } from "@fune-gaku/text-tagger";
@@ -25,7 +27,7 @@ const definition = parseDefinition(definitionYaml, "definition.yaml");
 const settings = parseSettings(settingsYaml, "settings.yaml");
 if (!definition.ok || !settings.ok) throw new Error("the definition or the settings are not valid");
 
-const store = await createMemoryStore(records, settings.value.input); // records: [{ id: "1", review: "…" }, …]
+const store = await createMemoryStore(records, settings.value.input); // records: [{ id: "1", 感想: "…" }, …]
 for (;;) {
   const pass = await runTagging(definition.value, settings.value, { agents: { openAIAgent }, store });
   if (!pass.hasWork) break;
@@ -47,8 +49,8 @@ console.log(store.entries());
 import { assembleText, checkAnswer, preparePrompts } from "@fune-gaku/text-tagger";
 
 const [prompt] = await preparePrompts(definition.value, settings.value);
-const row = assembleText({ review: "Good cake." }, settings.value.input.text);
-const checked = await checkAnswer(prompt, row, '{"tags":[{"name":"Food","quote":"cake"}]}');
+const row = assembleText({ 感想: "ケーキがおいしかった。" }, settings.value.input.text);
+const checked = await checkAnswer(prompt, row, '{"tags":[{"name":"料理","quote":"ケーキ"}]}');
 // checked: { ok, tags: [{ name, quotes: [{ start, end }] }], violations: [{ kind, count }] }
 ```
 

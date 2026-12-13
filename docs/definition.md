@@ -54,7 +54,7 @@ Any other key stops. So do:
 
 `version` is a label for the people who keep the definition. `tag` writes it, with the definition's name, in the run record (`result.run.json`), so you can tell which version a run used. It is not part of a judgment's key, so raising it is no reason to judge again. Raise it whenever an axis or a choice changes.
 
-An axis's label and description and its choices are part of the text sent, so changing them changes the key, and earlier results show `current` `no`. With the default `rejudge: new`, a row whose text is the same is not judged again: to tag again with the new definition, use `--rejudge all` or another `--out`.
+An axis's label and description and its choices are part of the text sent for that axis, so changing them changes that axis's key, and its earlier results show `current` `no` (adding an axis leaves the others' results as they are). With the default `rejudge: new`, a row whose text is the same is not judged again: to tag again with the new definition, use `--rejudge all` or another `--out`.
 
 ## Settings
 
@@ -62,21 +62,21 @@ An axis's label and description and its choices are part of the text sent, so ch
 model: gpt-6-luna
 input:
   id: id
-  text: [場所, 内容]
+  text: [review]
 ```
 
-| Key           | Default                           | Flag                  | What it holds                                                                                               |
-| ------------- | --------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `model`       | (needed)                          | `--model`             | The model's name                                                                                            |
-| `input.id`    | (needed)                          | `--id`                | The input CSV's id column                                                                                   |
-| `input.text`  | (needed)                          | `--text` (many times) | The text columns (one or more, none twice, not the id column), in the order they appear in the text sent    |
-| `agent`       | `openAIAgent`                     | `--agent`             | `openAIAgent` for `tag`; `agent:<name>` for the agent's route (letters, digits, `.`, `_` and `-`, up to 64) |
-| `method`      | `bprime`                          | `--method`            | `bprime` (B') or `a` (A); see [The methods](#the-methods)                                                   |
-| `evidence`    | `position` with B', `none` with A | `--evidence`          | How the output shows the quotes: `position`, `text` or `none`. Only `none` with A                           |
-| `rejudge`     | `new`                             | `--rejudge`           | `new` or `all`; see [When a row is judged again](#when-a-row-is-judged-again)                               |
-| `batch`       | `20`                              | `--batch`             | How many rows each axis takes in one batch (1 to 1000). `tag` only                                          |
-| `maxAttempts` | `3`                               | `--max-attempts`      | The most times a pair that failed with the same key and text is tried (1 to 20)                             |
-| `concurrency` | `4`                               | `--concurrency`       | How many requests are sent at once (1 to 64). `tag` only                                                    |
+| Key           | Default                           | Flag                  | What it holds                                                                                                                 |
+| ------------- | --------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `model`       | (needed)                          | `--model`             | The model's name                                                                                                              |
+| `input.id`    | (needed)                          | `--id`                | The input CSV's id column                                                                                                     |
+| `input.text`  | (needed)                          | `--text` (many times) | The text columns (one or more, none twice, not the id column), in the order they appear in the text sent                      |
+| `agent`       | `openAIAgent`                     | `--agent`             | `openAIAgent` for `tag`; `agent:<name>` for the agent's route (letters, digits, `.`, `_` and `-`, up to 64)                   |
+| `method`      | `bprime`                          | `--method`            | `bprime` (B') or `a` (A); see [The methods](#the-methods)                                                                     |
+| `evidence`    | `position` with B', `none` with A | `--evidence`          | How the output shows the quotes: `position`, `text` or `none`. Only `none` with A                                             |
+| `rejudge`     | `new`                             | `--rejudge`           | `new` or `all`; see [When a row is judged again](#when-a-row-is-judged-again)                                                 |
+| `batch`       | `20`                              | `--batch`             | How many rows each axis takes in one batch (1 to 1000). `tag` only                                                            |
+| `maxAttempts` | `3`                               | `--max-attempts`      | The most times a pair that failed with the same key and text is tried (1 to 20). With `rejudge: all`, counted afresh each run |
+| `concurrency` | `4`                               | `--concurrency`       | How many requests are sent at once (1 to 64). `tag` only                                                                      |
 
 The settings file is YAML in UTF-8. Any other key stops. `agent` also accepts `anthropicAgent`, but `tag` sends with `openAIAgent` only for now, and stops before sending with any other.
 
@@ -123,7 +123,7 @@ With either method, an answer is checked in this order, and fails at the first c
 Whether a pair is judged again depends on its key, its fingerprint and `rejudge`.
 
 - **The key**: a sha256 of the agent, the model, the system text sent (the axis's label and description; the choices' names, descriptions and order), the user template, the answer's shape (the axis id and the choice names among it), the method's version and the checks' version. The definition's `name` and `version`, and `evidence`, `rejudge`, `batch`, `maxAttempts` and `concurrency`, are not in it
-- **The fingerprint**: a sha256 of the text sent and where the column values are in it (the split into columns). Renaming or reordering the text columns changes it too
+- **The fingerprint**: a sha256 of the text sent and where the column values are in it (the split into columns). Renaming or reordering the columns that appear in the text sent changes it too (a column whose value is only white space is not in the text sent, so changing it alone does not)
 - **`rejudge: new`** (the default): a success for the same text (fingerprint) is not judged again, even with another key; its `current` becomes `no`. A pair that failed with the current key and text is judged again, up to `maxAttempts`. The whole table is in [Usage](usage.md#going-on-from-where-a-run-stopped)
 - **`rejudge: all`**: every pair, once each run
 
