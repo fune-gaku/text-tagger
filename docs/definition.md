@@ -82,7 +82,7 @@ The settings file is YAML in UTF-8. Any other key stops. `agent` also accepts `a
 
 ## The methods
 
-One judgment sends one row's text, on one axis, to the model in one request. What is sent is the axis's label and description, the list of choices and how to answer (system), and the text after `Text:` (user); `text-tagger prompt` shows it. The answer is asked for in a shape set by a JSON Schema (structured output), and checked before it is kept.
+One judgment sends one row's text, on one axis, to the model in one request (with `tag`, the openai SDK may retry a request that fails). What is sent is the axis's label and description, the list of choices and how to answer (system), and the text after `Text:` (user); `text-tagger prompt` shows it. The answer is asked for in a shape set by a JSON Schema (structured output), and checked before it is kept.
 
 ### B' (`method: bprime`, the default)
 

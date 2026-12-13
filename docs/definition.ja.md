@@ -82,7 +82,7 @@ input:
 
 ## 判定の方法
 
-1 回の判定は、1 行の本文を 1 つの軸について、1 回の要求でモデルに送ります。送る文は、軸のラベルと説明・選択肢の一覧・答え方（system）と、`Text:` に続く本文（user）です。中身は `text-tagger prompt` で見られます。答えは JSON Schema で形を決めて求め（structured output）、返ってきた答えを確かめてから残します。
+1 回の判定は、1 行の本文を 1 つの軸について、1 回の要求でモデルに送ります（`tag` では、失敗した要求を openai SDK が再試行することがあります）。送る文は、軸のラベルと説明・選択肢の一覧・答え方（system）と、`Text:` に続く本文（user）です。中身は `text-tagger prompt` で見られます。答えは JSON Schema で形を決めて求め（structured output）、返ってきた答えを確かめてから残します。
 
 ### B'（`method: bprime`・既定）
 

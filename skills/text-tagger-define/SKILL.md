@@ -51,7 +51,7 @@ input:
   text: [review]
 ```
 
-`model` and `input` are needed. The others have defaults: `method` (`bprime`: each tag quotes the text; `a`: names only, with `evidence: none`), `evidence` (`position`, `text` or `none`: what the output shows for each quote), `rejudge`, `batch`, `maxAttempts`, `concurrency`, and `agent` (`openAIAgent` for `text-tagger tag`; `agent:<name>` when an agent answers by itself).
+`model` and `input` are needed. The others have defaults: `method` (`bprime`: each tag quotes the text; `a`: a required `reasoning`, then the names without quotes, with `evidence: none`), `evidence` (`position`, `text` or `none`: what the output shows for each quote), `rejudge`, `batch`, `maxAttempts`, `concurrency`, and `agent` (`openAIAgent` for `text-tagger tag`; `agent:<name>` when an agent answers by itself).
 
 ## Check
 

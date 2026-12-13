@@ -62,7 +62,7 @@ Flags win over the settings file. With no settings file, `--model`, `--id` and `
 | `next`     | It handed out a judgment; or none is left and none reached the limit | None is left and some reached the limit; or an append to the state file, or writing the output CSV, failed                                                          | It stopped before starting (a state file that cannot be opened or read too)    |
 | `submit`   | The answer passed and was kept                                       | The answer did not pass (and was kept), was stale, or was not recorded                                                                                              | It stopped before starting (an answer or a state file that cannot be read too) |
 
-`tag` stops before sending when a flag, a file, the settings or the CSV is wrong; when the lock is there; when `OPENAI_API_KEY` is not set; when `OPENAI_LOG=debug`; when its question gets an answer other than `y`; and when standard input is not a terminal and `--yes` is not given.
+`tag` stops before sending when a flag, a file, the settings or the CSV is wrong; when the lock is there; when `OPENAI_API_KEY` is not set; when `OPENAI_LOG=debug`; when its question gets an answer other than `y` or `yes` (in any case); and when standard input is not a terminal and `--yes` is not given.
 
 `tag`, `next` and `submit` end with 130 on SIGINT and 143 on SIGTERM. A first signal stops them after the file step that is running, and the lock is released; a second one stops them at once and leaves the lock. When the cleanup (releasing the lock, closing the state file and so on) does not end as it should, 1 takes the place of 0 too.
 
@@ -185,7 +185,7 @@ The tool never removes a lock it did not take. Make sure the run that holds it h
 
 The route for an agent (Claude Code, Codex and others) that answers each judgment itself, with no API key. The skill `text-tagger-tag` (in the package's `skills/`) holds the steps.
 
-1. `next` hands out one judgment as JSON (`"done": false`). `system` holds the axis, its choices and how to answer; `user` holds the text. Axes come in the definition's order, rows in the input's
+1. `next` hands out one judgment as JSON (`"done": false`). `system` holds the axis, its choices and how to answer; `user` holds the text. Axes come in the definition's order, rows in the input's order
 2. The agent answers with JSON that fits `answerType`, and hands it over with `submit --attempt <attempt> --answer -`
 3. `submit` checks it with the rules `tag` uses, and keeps it in the state file. An answer that does not pass counts as a failure, and the same judgment may be handed out again
 4. With none left, `next` writes the output CSV and returns `"done": true`

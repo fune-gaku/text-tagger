@@ -14,7 +14,7 @@ The author has had an LLM tag safety reports to sort and organize them. This too
 
 It suits a place that has a classification (aspects, each with its choices) and a pile of texts to read through it. It tags texts that come one at a time, such as reports, inquiries or the free-text answers of a survey, with choices from a fixed list.
 
-It only picks from the choices: it does not score or summarize. Each text is sent in one request, so a document too long for one request is out of its reach.
+It only picks from the choices: it does not score or summarize. Each text is sent whole, in one request for each axis, so a document too long for one request is out of its reach.
 
 ## Try it (the 4M sample)
 
@@ -54,7 +54,7 @@ Beside the output come `result.state.jsonl` (the state file) and `result.run.jso
 
 ## Writing your own definition
 
-A definition file lists the axes and their choices. The choices' descriptions are what the model judges by.
+A definition file lists the axes and their choices. The axis's label and description and the choices' names and descriptions are what the model judges by.
 
 ```yaml
 format: 1
