@@ -127,7 +127,7 @@ There is one kept result for each row on each axis. A success replaces it; a fai
 Two examples of these rules:
 
 - After tagging with method A, switch to B' and run with `rejudge: new`: changing the method alone does not judge a row with the same text again, so A's result (with no quotes) stays. It has tags, its quotes are empty and `current` is `no`
-- Judge again with `rejudge: all`, and fail: the earlier result stays, with its tags and quotes, and `failure` shows the failure (`current` is decided by the earlier result's key and fingerprint)
+- Judge again with `rejudge: all`, and fail: the earlier result stays, with its tags, and `failure` shows the failure. Its quotes stay if the earlier result's fingerprint is the row's, and are empty if the text (or how it is split into columns) changed the fingerprint (`current` is decided by the earlier result's key and fingerprint)
 
 ### The quotes column
 
