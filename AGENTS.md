@@ -7,7 +7,7 @@ here. What the tool does and how to use it is in README.ja.md and docs/ (usage, 
 ## What this is
 
 A tagger: given a definition file (axes, each with choices and their descriptions), an LLM picks
-the choices that apply to each text and quotes the words in the text behind each pick. It is a
+the choices that apply to each text and, with the default method, quotes the words in the text behind each pick. It is a
 TypeScript package built on GraphAI, with a CLI and two agent skills: the definition checks, the
 graphs, `runTagging` (one pass from code: each axis, one batch of rows from a store) and `checkAnswer`
 (one answer checked as `runTagging` checks the model's); the CLI: `validate`; `tag` (a CSV in, a CSV

@@ -16,7 +16,7 @@ Ask:
 - for each axis: what it decides, and its choices, each with a description of when it applies;
 - the model to use, if they will tag with `text-tagger tag`.
 
-Do not ask for the texts themselves, and do not open the CSV or any other file of texts: only the tagging skill reads texts, after the user has said they trust them. When an example helps, make one up.
+Do not ask for the texts themselves, and do not open the CSV or any other file of texts: only the tagging skill reads texts, after the user has said they or their organization wrote them, and trust them. When an example helps, make one up.
 
 The definition is the user's work. Write it only to the files they asked for, and do not send it or quote it anywhere else.
 

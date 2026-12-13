@@ -201,5 +201,5 @@ The route for an agent (Claude Code, Codex and others) that answers each judgmen
 ### What it guards, and what it does not
 
 - The skill copies the input into a new folder, asks the user whether its texts were written by them or their organization and are trusted, then uses only the copy. Another process writing into the user's folders while it works is outside what it guards
-- This tool keeps no text and no answer in the state file, the output (except with `evidence: text`) or its messages. The agent's own record (each text `next` handed out, and the quotes in its answers) is outside what this tool can promise
+- This tool keeps no text and no answer in the state file, the output (except with `evidence: text`) or its messages on standard error. The JSON of `next` and `prompt` holds the text, in `user`. The agent's own record (each text `next` handed out, and the quotes in its answers) is outside what this tool can promise
 - `tag` stops with exit code 2 before reading anything when `OPENAI_LOG=debug`, and before the next batch when it is set while running: with it, the openai SDK logs the details of requests and answers
