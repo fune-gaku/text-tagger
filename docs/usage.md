@@ -104,7 +104,7 @@ The text sent is the text columns, in the order of `input.text`, each as a line 
 内容: フォークリフトで荷を運んでいたとき、…
 ```
 
-A row whose text (or split into columns) has changed is judged again in the next run. Line breaks changed from CRLF to LF alone, or a byte order mark added or removed alone, do not count as a change.
+A change to a row's text (or its split into columns) changes its fingerprint; which rows are judged again turns on the fingerprint and the key (see [Going on from where a run stopped](#going-on-from-where-a-run-stopped)). Line breaks changed from CRLF to LF alone, or a byte order mark added or removed alone, do not change the fingerprint.
 
 ## The output
 
@@ -157,10 +157,10 @@ Only with `evidence: text` does the output CSV hold any of the text (the quotes)
 
 `tag` reads the state file first, then sends only the (row, axis) pairs that need judging. The same command goes on after a run that stopped, or with new rows added to the CSV. Which pairs need judging depends on `rejudge`:
 
-| `rejudge`       | The pairs it judges                                                                                                                                                                                                                                                                                                                                           |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new` (default) | Never a pair that failed up to the limit (`maxAttempts`) with the current key and text. Otherwise again a pair that, with the current key and text, failed or has an attempt still open (one a stopped run was judging). Of the rest, not a pair with a success for the same text (whatever its key); a pair with no result, or whose text changed, is judged |
-| `all`           | Every pair, once each run (the failures are counted from 0 again)                                                                                                                                                                                                                                                                                             |
+| `rejudge`       | The pairs it judges                                                                                                                                                                                                                                                                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new` (default) | Never a pair that failed up to the limit (`maxAttempts`) with the current key and text. Otherwise again a pair that, with the current key and text, failed or has an attempt still open (one a stopped run was judging). Of the rest, not a pair with a success for the same text (whatever its key); anything else (a pair with no success for its current text) is judged |
+| `all`           | Every pair, once each run (the failures are counted from 0 again)                                                                                                                                                                                                                                                                                                           |
 
 With `new`, a change of key alone (another model, definition text or method) does not judge a success for the same text again: its `current` is `no` while the key differs (`yes` again with the old key; a pair that, with the current key and text, failed or has an attempt left open is still tried again, as the table above says). To tag again with the new key, use `--rejudge all` or another `--out`.
 
