@@ -30,7 +30,7 @@ npx @fune-gaku/text-tagger tag definition.yaml --settings settings.yaml --input 
 
 Before sending, it shows how many judgments it will send and to which model, and asks (`y` sends). Add `--yes` to send without being asked. The sample's settings name the model `gpt-6-luna`; `--model <name>` picks another (on the first run too).
 
-To tag a `result.csv` again with another model, add `--rejudge all` or use another `--out`: by default (`rejudge: new`), changing the model alone does not judge again a row that already has a success for the same text.
+To tag a `result.csv` again with another model, add `--rejudge all` or use another `--out`: by default (`rejudge: new`), changing the model does not make every row that already has a success for the same text be judged again (the rules are in [Usage](docs/usage.md#going-on-from-where-a-run-stopped)).
 
 The sample is there to show how the tool works, not to show that its 4M judgments are right.
 
@@ -50,7 +50,7 @@ Only the default method, B', returns quotes; method A does not. To get quotes af
 
 The output is UTF-8 with a byte order mark, and opens in a spreadsheet. A cell that starts with a character a spreadsheet reads as a formula (`=`, `+`, `-`, `@` and others) gets a leading `'`, ids included. To match such ids by machine, use the state file.
 
-Beside the output come `result.state.jsonl` (the state file) and `result.run.json` (the run record). The state file keeps each judgment's result; run the same command again and it reads the results in the state file and sends only the rows that need judging. Which rows those are (including when a failed or unfinished judgment is tried again, and the limit on how often) is in [Usage](docs/usage.md#going-on-from-where-a-run-stopped). The run record keeps the definition's name and version, the settings (not the id and text columns' names, nor the input's encoding), the counts and the tokens; it keeps no text.
+Beside the output come `result.state.jsonl` (the state file) and `result.run.json` (the run record). The state file keeps each judgment's result; run the same command again and it reads the results in the state file and sends only the rows that need judging. Which rows those are (including when a failed or unfinished judgment is tried again, and the limit on failures) is in [Usage](docs/usage.md#going-on-from-where-a-run-stopped). The run record keeps the definition's name and version, the settings (not the id and text columns' names, nor the input's encoding), the counts and the tokens; it keeps no text.
 
 ## Writing your own definition
 
