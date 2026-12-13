@@ -24,7 +24,7 @@ afterEach(() => {
 
 async function row(id: string, review: string): Promise<StoreRow> {
   const { text, spans } = assembleText({ review }, ["review"]);
-  return { id, text, spans, fingerprint: await fingerprint(text) };
+  return { id, text, spans, fingerprint: await fingerprint(text, spans) };
 }
 
 async function rows(): Promise<StoreRow[]> {
@@ -208,7 +208,7 @@ describe("opening the state file", () => {
 describe("a damaged state file stops the run and is left as it was", () => {
   const event = (fields: Record<string, unknown>): string => JSON.stringify(fields);
   const open1 = {
-    v: 1,
+    v: 2,
     t: "open",
     axis: "topic",
     id: "r1",
@@ -218,7 +218,7 @@ describe("a damaged state file stops the run and is left as it was", () => {
     fingerprint: "f1",
   };
   const write1 = (outcome: Record<string, unknown>): string =>
-    event({ v: 1, t: "write", axis: "topic", id: "r1", attempt: "a1", outcome });
+    event({ v: 2, t: "write", axis: "topic", id: "r1", attempt: "a1", outcome });
   const outcome = {
     key: "k1",
     fingerprint: "f1",
@@ -231,7 +231,7 @@ describe("a damaged state file stops the run and is left as it was", () => {
 
   it.each([
     ["a line that is not JSON", ["{", event(open1)], 1, "cannot be read"],
-    ["an unknown version", [event({ ...open1, v: 2 })], 1, "not an event"],
+    ["an unknown version", [event({ ...open1, v: 3 })], 1, "not an event"],
     ["an unknown key", [event({ ...open1, extra: 1 })], 1, "not an event"],
     ["an attempt id used twice", [event(open1), event(open1)], 2, "used twice"],
     ["a write for an attempt that is not open", [write1(outcome)], 1, "not open"],
@@ -354,7 +354,7 @@ describe("the last line without a line break", () => {
     ["its folder cannot be synced", "syncDir"],
   ])("cuts nothing when %s", async (_what, call) => {
     await judgeAll();
-    const text = `${readFileSync(statePath, "utf8")}{"v":1,"t":"op`;
+    const text = `${readFileSync(statePath, "utf8")}{"v":2,"t":"op`;
     writeFileSync(statePath, text);
     const fs = hookedFs({
       before: (name, path) => {
@@ -375,7 +375,7 @@ describe("the last line without a line break", () => {
 
   it("names what it wrote to the .cut file when that cannot be removed either", async () => {
     await judgeAll();
-    const text = `${readFileSync(statePath, "utf8")}{"v":1,"t":"op`;
+    const text = `${readFileSync(statePath, "utf8")}{"v":2,"t":"op`;
     writeFileSync(statePath, text);
     const fs = hookedFs({
       before: (name, path) => {

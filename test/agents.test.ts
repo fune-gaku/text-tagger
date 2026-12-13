@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { defaultTestContext, type AgentFunctionInfo } from "graphai";
 import { describe, expect, it } from "vitest";
-import { checkAnswer } from "../src/agents/answer-check.ts";
+import { checkAnswerSchema } from "../src/agents/answer-check.ts";
 import { isRecord } from "../src/agents/guards.ts";
 import { countViolations } from "../src/agents/count.ts";
 import { render } from "../src/agents/render.ts";
@@ -91,7 +91,7 @@ describe("answerCheckAgent", () => {
   };
 
   it("returns a valid answer as data", () => {
-    expect(checkAnswer('{"tags":[{"name":"Food"}]}', schema)).toEqual({
+    expect(checkAnswerSchema('{"tags":[{"name":"Food"}]}', schema)).toEqual({
       data: { tags: [{ name: "Food" }] },
       violations: [],
     });
@@ -99,21 +99,27 @@ describe("answerCheckAgent", () => {
 
   it("reads an answer inside a code block, with words around it", () => {
     const text = 'Here you are:\n\n```json\n{ "tags": [ { "name": "Service" } ] }\n```\nThanks.';
-    expect(checkAnswer(text, schema).data).toEqual({ tags: [{ name: "Service" }] });
+    expect(checkAnswerSchema(text, schema).data).toEqual({ tags: [{ name: "Service" }] });
   });
 
   it("turns each defect into a counted kind, never a value", () => {
-    expect(checkAnswer("SECRET not json", schema)).toEqual({ data: null, violations: [{ kind: "parse", count: 1 }] });
-    expect(checkAnswer('{"tags":[{"name":"Moon"},{"name":"Sun"}]}', schema)).toEqual({
+    expect(checkAnswerSchema("SECRET not json", schema)).toEqual({
+      data: null,
+      violations: [{ kind: "parse", count: 1 }],
+    });
+    expect(checkAnswerSchema('{"tags":[{"name":"Moon"},{"name":"Sun"}]}', schema)).toEqual({
       data: null,
       violations: [{ kind: "choice", count: 2 }],
     });
-    expect(checkAnswer('{"tags":[], "SECRET": 1}', schema)).toEqual({
+    expect(checkAnswerSchema('{"tags":[], "SECRET": 1}', schema)).toEqual({
       data: null,
       violations: [{ kind: "shape", count: 1 }],
     });
-    expect(checkAnswer('{"tags":"Food"}', schema)).toEqual({ data: null, violations: [{ kind: "shape", count: 1 }] });
-    expect(checkAnswer('```json\n{"tags": [\n```', schema).violations).toEqual([{ kind: "parse", count: 1 }]);
+    expect(checkAnswerSchema('{"tags":"Food"}', schema)).toEqual({
+      data: null,
+      violations: [{ kind: "shape", count: 1 }],
+    });
+    expect(checkAnswerSchema('```json\n{"tags": [\n```', schema).violations).toEqual([{ kind: "parse", count: 1 }]);
   });
 
   it("does not throw on a broken answer", async () => {

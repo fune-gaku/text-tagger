@@ -182,13 +182,18 @@ describe("assembleText", () => {
 });
 
 describe("fingerprint", () => {
-  it("is the sha256 of the text, in hex", async () => {
-    // sha256("abc"), from FIPS 180-2.
-    expect(await fingerprint("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  it("is the sha256 of the text and the spans as JSON, in hex", async () => {
+    // sha256('["abc",[[0,3]]]'), worked out apart from the package.
+    expect(await fingerprint("abc", [{ start: 0, end: 3 }])).toBe(
+      "8de0717b73d1f4391365914feb4ed964febd2d232d2271122428a8cfef46404d",
+    );
   });
 
   it("stays the same when only the line breaks or a byte order mark differ, and changes with the text", async () => {
-    const of = async (value: string): Promise<string> => fingerprint(assembleText({ review: value }, ["review"]).text);
+    const of = async (value: string): Promise<string> => {
+      const { text, spans } = assembleText({ review: value }, ["review"]);
+      return fingerprint(text, spans);
+    };
     const base = await of("Good\ncake.");
     expect(await of("Good\r\ncake.")).toBe(base);
     expect(await of("﻿Good\rcake.")).toBe(base);
@@ -196,9 +201,18 @@ describe("fingerprint", () => {
   });
 
   it("changes when a column is renamed", async () => {
-    expect(await fingerprint(assembleText({ a: "x" }, ["a"]).text)).not.toBe(
-      await fingerprint(assembleText({ b: "x" }, ["b"]).text),
-    );
+    const of = async (record: Record<string, string>, columns: string[]): Promise<string> => {
+      const { text, spans } = assembleText(record, columns);
+      return fingerprint(text, spans);
+    };
+    expect(await of({ a: "x" }, ["a"])).not.toBe(await of({ b: "x" }, ["b"]));
+  });
+
+  it("changes when only the split into columns changes, the text being the same", async () => {
+    const one = assembleText({ A: "x\nB: y", B: "" }, ["A", "B"]);
+    const two = assembleText({ A: "x", B: "y" }, ["A", "B"]);
+    expect(one.text).toBe(two.text);
+    expect(await fingerprint(one.text, one.spans)).not.toBe(await fingerprint(two.text, two.spans));
   });
 });
 
@@ -354,7 +368,7 @@ describe("createMemoryStore", () => {
       ["a", "review: Text a.", [{ start: 8, end: 15 }]],
       ["b", "review: Text b.", [{ start: 8, end: 15 }]],
     ]);
-    expect(first[0]?.fingerprint).toBe(await fingerprint("review: Text a."));
+    expect(first[0]?.fingerprint).toBe(await fingerprint("review: Text a.", [{ start: 8, end: 15 }]));
     expect(new Set(first.map((row) => row.attempt)).size).toBe(2);
     expect((await store.claim(request)).map((row) => row.id)).toEqual(["c"]);
     expect(await store.claim(request)).toEqual([]);
@@ -388,7 +402,7 @@ describe("createMemoryStore", () => {
       "stale",
     );
     expect(store.entries()[0]?.entry).toEqual({
-      open: opened(current?.attempt ?? "", "k1", await fingerprint("review: Cake.")),
+      open: opened(current?.attempt ?? "", "k1", await fingerprint("review: Cake.", [{ start: 8, end: 13 }])),
     });
     expect(await store.write({ axis: "topic", id: "a", attempt: current?.attempt ?? "" }, outcome("success"))).toBe(
       "written",

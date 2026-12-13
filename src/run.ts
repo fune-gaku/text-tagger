@@ -19,13 +19,13 @@ import { parse } from "yaml";
 import { answerCheckAgent } from "./agents/answer-check.ts";
 import { countAgent } from "./agents/count.ts";
 import { errorKind } from "./agents/error-kind.ts";
-import { isPlainRecord, isRecord } from "./agents/guards.ts";
+import { type Violation, isPlainRecord, isRecord } from "./agents/guards.ts";
 import { renderAgent } from "./agents/render.ts";
 import { sha256Agent } from "./agents/sha256.ts";
 import { storeClaimAgent } from "./agents/store-claim.ts";
 import { type CalledStore, snapshotStore } from "./agents/store-config.ts";
-import { storeWriteAgent } from "./agents/store-write.ts";
-import { substringAgent } from "./agents/substring.ts";
+import { readTags, readViolations, storeWriteAgent } from "./agents/store-write.ts";
+import { type Span, type Tag, substringAgent } from "./agents/substring.ts";
 import { checkDefinition, checkSettings, type Definition, type Issue, type Settings } from "./definition.ts";
 import { checkVersion, checkYaml, promptYaml, taggingYaml } from "./graphs/generated.ts";
 import type { Store } from "./store.ts";
@@ -139,8 +139,18 @@ type Checked = {
   versions: Record<string, string>;
 };
 
-/** What one axis sends: the system text, the user text's template (${text} stands for the row's text), the answer type and the key. */
-export type PreparedPrompt = { axis: string; key: string; system: string; user: string; answerType: unknown };
+/**
+ * What one axis sends: the system text, the user text's template (${text} stands for the row's
+ * text), the answer type and the key; and whether its method asks for quotes (checkAnswer needs it).
+ */
+export type PreparedPrompt = {
+  axis: string;
+  key: string;
+  system: string;
+  user: string;
+  answerType: unknown;
+  quotes: boolean;
+};
 
 /**
  * Builds what each axis sends, as runTagging does: the same prompt.yaml with the same inputs, so the
@@ -191,11 +201,119 @@ function readPrompt(axis: string, results: unknown): PreparedPrompt {
     typeof result.key !== "string" ||
     typeof result.system !== "string" ||
     typeof result.user !== "string" ||
-    !isRecord(result.answerType)
+    !isRecord(result.answerType) ||
+    typeof result.quotes !== "boolean"
   ) {
     throw new TaggingError("the graph returned an unexpected result");
   }
-  return { axis, key: result.key, system: result.system, user: result.user, answerType: result.answerType };
+  return {
+    axis,
+    key: result.key,
+    system: result.system,
+    user: result.user,
+    answerType: result.answerType,
+    quotes: result.quotes,
+  };
+}
+
+/** What checkAnswer finds: whether the answer passed, its tags with where each quote is, and the violations. */
+export type AnswerChecked = { ok: boolean; tags: Tag[]; violations: Violation[] };
+
+/**
+ * Checks one answer as runTagging checks the model's: the same check.yaml, given the axis's answer
+ * type and whether its method asks for quotes (preparePrompts gives both), the row's text and where
+ * its values are, and the answer. Nothing is sent and nothing is kept. The inputs are copied once,
+ * and only the copies are checked and used. GraphAI's logger is set as runTagging sets it; an error
+ * from the graph is thrown as a TaggingError that names its kind only, never the text or the answer.
+ */
+export async function checkAnswer(
+  prompt: { answerType: unknown; quotes: boolean },
+  row: { text: string; spans: readonly Span[] },
+  answer: string,
+): Promise<AnswerChecked> {
+  const issues: Issue[] = [];
+  const given = readSafely("input", issues, () => readCheckInputs(prompt, row, answer, issues));
+  if (issues.length > 0 || given === undefined) throw new TaggingError("the input is not valid", issues);
+  GraphAILogger.setLogger(() => undefined);
+  let results: unknown;
+  try {
+    const graph = new GraphAI(loadGraph(checkYaml), CHECK_AGENTS);
+    graph.injectValue("answerText", given.answer);
+    graph.injectValue("answerType", given.answerType);
+    graph.injectValue("quotes", given.quotes);
+    graph.injectValue("text", given.text);
+    graph.injectValue("spans", given.spans);
+    results = await graph.run();
+  } catch (error) {
+    throw new TaggingError(`the graph stopped (${errorKind(error)})`);
+  }
+  return readChecked(results);
+}
+
+const CHECK_AGENTS: AgentFunctionInfoDictionary = { answerCheckAgent, substringAgent, countAgent, copyAgent };
+
+type CheckInputs = {
+  answerType: Record<string, unknown>;
+  quotes: boolean;
+  text: string;
+  spans: Span[];
+  answer: string;
+};
+
+function readCheckInputs(prompt: unknown, row: unknown, answer: unknown, issues: Issue[]): CheckInputs | undefined {
+  const before = issues.length;
+  const add = (source: string, path: string, message: string): void => {
+    issues.push({ source, path, message });
+  };
+  const promptCopy: unknown = structuredClone(prompt);
+  const rowCopy: unknown = structuredClone(row);
+  const answerType = isRecord(promptCopy) ? promptCopy.answerType : undefined;
+  if (!isPlainRecord(answerType) || !isPlainRecord(answerType.schema)) {
+    add("prompt", "/answerType", "must be an answer type with a schema (from preparePrompts)");
+  }
+  const quotes = isRecord(promptCopy) ? promptCopy.quotes : undefined;
+  if (typeof quotes !== "boolean") add("prompt", "/quotes", "must be true or false (from preparePrompts)");
+  const text = isRecord(rowCopy) ? rowCopy.text : undefined;
+  if (typeof text !== "string") add("row", "/text", "must be a string");
+  const spans = isRecord(rowCopy) ? readSpans(rowCopy.spans, typeof text === "string" ? text.length : 0) : null;
+  if (spans === null) add("row", "/spans", "must be ranges inside the text");
+  if (typeof answer !== "string") add("answer", "", "must be a string");
+  if (
+    issues.length > before ||
+    !isPlainRecord(answerType) ||
+    typeof quotes !== "boolean" ||
+    typeof text !== "string" ||
+    spans === null ||
+    typeof answer !== "string"
+  ) {
+    return undefined;
+  }
+  return { answerType, quotes, text, spans, answer };
+}
+
+/** Ranges at whole positions, start <= end <= length; null for anything else. */
+function readSpans(value: unknown, length: number): Span[] | null {
+  if (!Array.isArray(value)) return null;
+  const spans: Span[] = [];
+  for (const span of value) {
+    if (!isRecord(span)) return null;
+    const { start, end } = span;
+    if (typeof start !== "number" || typeof end !== "number") return null;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || end > length) return null;
+    spans.push({ start, end });
+  }
+  return spans;
+}
+
+function readChecked(results: unknown): AnswerChecked {
+  const result = isRecord(results) ? results.result : undefined;
+  const ok = isRecord(result) ? result.ok : undefined;
+  const tags = isRecord(result) ? readTags(result.tags) : null;
+  const violations = isRecord(result) ? readViolations(result.violations) : null;
+  if (typeof ok !== "boolean" || tags === null || violations === null) {
+    throw new TaggingError("the graph returned an unexpected result");
+  }
+  return { ok, tags, violations };
 }
 
 /**

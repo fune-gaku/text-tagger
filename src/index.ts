@@ -38,8 +38,8 @@ export type { Span, Tag } from "./agents/substring.ts";
 export type { Violation } from "./agents/guards.ts";
 export { storeClaimAgent } from "./agents/store-claim.ts";
 export { storeWriteAgent } from "./agents/store-write.ts";
-export { OPENAI_BASE_URL, TaggingError, preparePrompts, runTagging } from "./run.ts";
-export type { AxisSummary, Counts, PreparedPrompt, TaggingOptions, TaggingSummary } from "./run.ts";
+export { OPENAI_BASE_URL, TaggingError, checkAnswer, preparePrompts, runTagging } from "./run.ts";
+export type { AnswerChecked, AxisSummary, Counts, PreparedPrompt, TaggingOptions, TaggingSummary } from "./run.ts";
 export type {
   ClaimRequest,
   ClaimedRow,

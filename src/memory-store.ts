@@ -29,7 +29,7 @@ export async function createMemoryStore(
   const rows = await Promise.all(
     prepare(records, columns).map(async ({ id, values }): Promise<Row> => {
       const { text, spans } = assembleText(values, columns.text);
-      return { id, text, spans, fingerprint: await fingerprint(text) };
+      return { id, text, spans, fingerprint: await fingerprint(text, spans) };
     }),
   );
   const byAxis = new Map<string, Map<string, Entry>>();
