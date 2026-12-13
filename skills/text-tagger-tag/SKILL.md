@@ -96,7 +96,7 @@ The run record beside an output (`<output>.run.json`) is written by `text-tagger
 With `"done": true`, the JSON holds `exhausted`, `notCurrent` and `out`. Tell the user:
 
 - where the output is (`out`);
-- if `exhausted` is not 0: how many judgments failed every attempt, and have no tags;
+- if `exhausted` is not 0: how many judgments failed every attempt. This run gave them no tags, and the `<axis>.failure` column says why; a row that had tags before keeps them, with `<axis>.current` `no`;
 - if `notCurrent` is not 0: how many results came from another definition, settings or text, and that another `--out` tags them again.
 
 Then remove the folder you made for the copy (that folder only). If you stop before `done`, tell the user where the copy is: it holds every text, and they may want to remove it. Whenever this skill says to remove the folder and it cannot be removed, tell the user where it is.

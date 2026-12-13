@@ -430,6 +430,35 @@ describe("next", () => {
     expect(jsonOf(done)).toMatchObject({ done: true, exhausted: 9, notCurrent: 0 });
   });
 
+  it("keeps a row's earlier tags, not current, when its new text runs out of attempts", async () => {
+    await tagAll();
+    const rowOf = (output: string[][]): ((name: string) => string | undefined) => {
+      const header = output[0] ?? [];
+      const row = output.find((cells) => cells[0] === "r1") ?? [];
+      return (name) => row[header.indexOf(name)];
+    };
+    const earlier = rowOf(readOutput(path("out.csv")));
+    expect(earlier("topic")).not.toBe("");
+    writeFileSync(
+      path("in.csv"),
+      csvOf([
+        ["id", "review"],
+        ["r1", "A new text about the cake."],
+        ...RECORDS.filter((record) => record.id !== "r1").map((record) => [record.id, record.review]),
+      ]),
+    );
+    const { handed, done } = await tagAll(() => WRONG_CHOICE, "--max-attempts", "1");
+    expect(handed).toEqual(["topic/r1", "mood/r1", "visit/r1"]);
+    expect(done.code).toBe(1);
+    expect(jsonOf(done)).toMatchObject({ done: true, exhausted: 3, notCurrent: 3 });
+    const now = rowOf(readOutput(path("out.csv")));
+    for (const axis of ["topic", "mood", "visit"]) {
+      expect(now(axis)).toBe(earlier(axis));
+      expect(now(`${axis}.current`)).toBe("no");
+      expect(now(`${axis}.failure`)).not.toBe("");
+    }
+  });
+
   it("counts the results that are not current, as the output says", async () => {
     await tagAll();
     const done = await runCli(routeArgs("next", "--model", "b-model"));
