@@ -269,6 +269,16 @@ describe("parseSettings", () => {
       "/batch",
       "/evidence",
     ]);
+    expect(settingsIssues({ ...minimal, evidence: "position", batch: 0 }).map((i) => i.path)).toEqual([
+      "/batch",
+      "/evidence",
+    ]);
+  });
+
+  it("leaves a method that is not valid to the schema, without the evidence rule", () => {
+    for (const method of [null, "b"]) {
+      expect(settingsIssues({ ...minimal, method, evidence: "position" }).map((i) => i.path)).toEqual(["/method"]);
+    }
   });
 
   it.each(["openAIAgent", "anthropicAgent", "agent:my-agent.v2", `agent:${"x".repeat(64)}`])(

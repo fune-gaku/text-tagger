@@ -302,7 +302,7 @@ function listOf(values: unknown): string {
 function settingsRules(data: unknown, source: string): Issue[] {
   if (!isRecord(data)) return [];
   const issues: Issue[] = [];
-  const method = data.method ?? DEFAULT_METHOD;
+  const method = data.method === undefined ? DEFAULT_METHOD : data.method;
   if (method === "a" && (data.evidence === "position" || data.evidence === "text")) {
     const message =
       data.method === undefined
