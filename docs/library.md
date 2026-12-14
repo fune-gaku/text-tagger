@@ -50,8 +50,9 @@ import { assembleText, checkAnswer, preparePrompts } from "@fune-gaku/text-tagge
 
 const [prompt] = await preparePrompts(definition.value, settings.value);
 const row = assembleText({ review: "Good cake." }, settings.value.input.text);
-const checked = await checkAnswer(prompt, row, '{"tags":[{"name":"Food","quote":"cake"}]}');
-// checked: { ok, tags: [{ name, quotes: [{ start, end }] }], violations: [{ kind, count }] }
+const checked = await checkAnswer(prompt, row, '{"reasoning":"It is about the cake.","tags":[{"name":"Food"}]}');
+// checked: { ok, tags: [{ name, quotes }], violations: [{ kind, count }] }
+// quotes: empty with method A; places in the text ([{ start, end }]) with B'
 ```
 
 - `preparePrompts` builds, for each axis, the texts sent (`system` and the `user` template), the answer's shape (`answerType`) and the key (`key`), with the same graph as `runTagging`. It sends nothing

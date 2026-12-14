@@ -1,9 +1,10 @@
 // The 4M sample (examples/4m, copied into ./example by scripts/test-pack.ts) with the installed
 // package, as the README runs it: validate through the text-tagger command, then tag with the same
 // arguments through the package's /cli entry in this process, with fetch replaced so that nothing is
-// sent. It is run from the folder the package was installed into, by scripts/test-pack.ts and in CI
-// with the oldest Node the package supports. It writes only in a new folder inside that one, and
-// removes it; the command gets a made-up key.
+// sent. The sample names no method, so tag runs the default method a and writes no quotes. It is run
+// from the folder the package was installed into, by scripts/test-pack.ts and in CI with the oldest
+// Node the package supports. It writes only in a new folder inside that one, and removes it; the
+// command gets a made-up key.
 /* global console, process, Response */
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -11,7 +12,6 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { main } from "@fune-gaku/text-tagger/cli";
 
-const CONTENT = "内容: ";
 const home = process.cwd();
 const bin = realpathSync(join("node_modules", ".bin", "text-tagger"));
 const work = mkdtempSync(join(home, "example-"));
@@ -28,9 +28,7 @@ try {
   globalThis.fetch = async (_input, init) => {
     sent += 1;
     const body = JSON.parse(String(init?.body));
-    const user = body.messages.find((message) => message.role === "user")?.content ?? "";
-    const line = user.split("\n").find((each) => each.startsWith(CONTENT)) ?? "";
-    const content = JSON.stringify({ tags: [{ name: "Man", quote: line.slice(CONTENT.length, CONTENT.length + 6) }] });
+    const content = JSON.stringify({ reasoning: "The report names a person.", tags: [{ name: "Man" }] });
     const reply = {
       id: "chatcmpl-1",
       object: "chat.completion",
@@ -74,8 +72,12 @@ try {
     .slice(1)
     .split("\r\n")
     .filter((line) => line !== "");
-  const tagged = rows.slice(1).filter((line) => /^"R\d\d","Man","Man \[\d+,\d+\]","[0-9a-f]{64}","yes",""$/.test(line));
+  const tagged = rows.slice(1).filter((line) => /^"R\d\d","Man","[0-9a-f]{64}","yes",""$/.test(line));
   if (rows.length !== 21 || tagged.length !== 20) throw new Error("example-smoke: the output has not 20 tagged rows");
+  const { settings } = JSON.parse(readFileSync("result.run.json", "utf8"));
+  if (settings.method !== "a" || settings.evidence !== "none") {
+    throw new Error("example-smoke: the run record does not name method a and evidence none");
+  }
   console.log(`text-tagger: the 4M sample validated, and tag wrote ${tagged.length} tagged rows`);
 } finally {
   process.chdir(home);

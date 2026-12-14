@@ -20,7 +20,7 @@ const definition = {
     },
   ],
 };
-const settings = { model: "a-model", input: { id: "id", text: ["review"] } };
+const settings = { model: "a-model", method: "bprime", input: { id: "id", text: ["review"] } };
 
 /** A model that quotes the word it knows: registered under the name openAIAgent. */
 const openAIAgent = {

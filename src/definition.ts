@@ -12,6 +12,10 @@ export type Axis = { id: string; label: string; description: string; choices: Ch
 export type Definition = { format: typeof DEFINITION_FORMAT; name: string; version: string; axes: Axis[] };
 
 export type Method = "bprime" | "a";
+
+/** The method when the settings do not name one. */
+const DEFAULT_METHOD: Method = "a";
+
 export type Evidence = "none" | "position" | "text";
 export type Settings = {
   model: string;
@@ -185,7 +189,7 @@ export function checkSettings(value: unknown, source: string): Parsed<Settings> 
   const rules = settingsRules(value, source);
   if (!validate(value)) return { ok: false, issues: [...schemaIssues(validate.errors, source), ...rules] };
   if (rules.length > 0) return { ok: false, issues: rules };
-  const method = value.method ?? "bprime";
+  const method = value.method ?? DEFAULT_METHOD;
   const evidence = value.evidence ?? (method === "bprime" ? "position" : "none");
   return {
     ok: true,
@@ -298,8 +302,13 @@ function listOf(values: unknown): string {
 function settingsRules(data: unknown, source: string): Issue[] {
   if (!isRecord(data)) return [];
   const issues: Issue[] = [];
-  if (data.method === "a" && (data.evidence === "position" || data.evidence === "text")) {
-    issues.push({ source, path: "/evidence", message: "must be none with method a, which does not quote the text" });
+  const method = data.method ?? DEFAULT_METHOD;
+  if (method === "a" && (data.evidence === "position" || data.evidence === "text")) {
+    const message =
+      data.method === undefined
+        ? "must be none with method a, the default when method is not set; set method: bprime to quote the text"
+        : "must be none with method a, which does not quote the text";
+    issues.push({ source, path: "/evidence", message });
   }
   const input = data.input;
   const id = isRecord(input) ? input.id : undefined;

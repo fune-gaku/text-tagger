@@ -49,7 +49,8 @@ try {
   if (handed.done !== false || handed.id !== "r1" || !handed.user.includes("Good cake.")) {
     throw new Error("cli-smoke: next handed out no judgment");
   }
-  writeFileSync(join(work, "answer.json"), '{"tags":[{"name":"Food","quote":"cake"}]}');
+  // No settings file names a method, so next hands out a judgment of the default method a.
+  writeFileSync(join(work, "answer.json"), '{"reasoning":"It is about the cake.","tags":[{"name":"Food"}]}');
   const kept = JSON.parse(run(["submit", ...agent, "--attempt", handed.attempt, "--answer", "answer.json"]));
   if (kept.status !== "written" || kept.ok !== true) throw new Error("cli-smoke: submit kept no success");
   const done = JSON.parse(run(["next", ...agent]));

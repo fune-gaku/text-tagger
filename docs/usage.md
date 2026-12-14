@@ -131,13 +131,13 @@ Two examples of these rules:
 
 ### The quotes column
 
-`<axis>.quotes` has one line for each quote of a tag.
+`<axis>.quotes` has one line for each quote of a tag. Only method B' returns quotes, so with the default method, A, the column is not there.
 
-| `evidence`           | Form               | Example                   |
-| -------------------- | ------------------ | ------------------------- |
-| `position` (default) | `name [start,end]` | `Man [12,20]`             |
-| `text`               | `name: quote`      | `Man: 急ぎの注文が重なり` |
-| `none`               | No column          |                           |
+| `evidence`                   | Form               | Example                   |
+| ---------------------------- | ------------------ | ------------------------- |
+| `position` (default with B') | `name [start,end]` | `Man [12,20]`             |
+| `text`                       | `name: quote`      | `Man: 急ぎの注文が重なり` |
+| `none` (default with A)      | No column          |                           |
 
 A position is a place in the text sent: start is in it, end is not. It counts as JavaScript counts places in a string (UTF-16 units). `prompt`'s `user` is the text sent with `Text:` and a line break before it, so the count starts right after them. The `text` form holds the words cut from the text at that place (not the quote as the model wrote it; how quotes are matched is in [The methods](definition.md#the-methods)).
 

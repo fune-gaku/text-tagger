@@ -13,7 +13,7 @@ import { type Io, type Signal, type System, nodeSystem, runCommand } from "../sr
 import { DEFINITION, RECORDS, bprimeAnswer } from "./tagging-fixtures.ts";
 
 export const DEFINITION_YAML = stringify(DEFINITION);
-export const SETTINGS_YAML = stringify({ model: "a-model", input: { id: "id", text: ["review"] } });
+export const SETTINGS_YAML = stringify({ model: "a-model", method: "bprime", input: { id: "id", text: ["review"] } });
 
 /** A new folder with def.yaml, settings.yaml and in.csv (the made-up reviews). */
 export function workspace(): { dir: string; path: (name: string) => string; remove: () => void } {

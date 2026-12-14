@@ -154,6 +154,38 @@ describe("tag: one run", () => {
     );
   });
 
+  it("runs the default method a when the settings name no method: no quotes column, method a in the record", async () => {
+    writeFileSync(path("settings.yaml"), stringify({ model: "a-model", input: { id: "id", text: ["review"] } }));
+    const requests = stubModel((request) =>
+      completion(
+        JSON.stringify({
+          reasoning: "It names what was eaten.",
+          tags: request.axis === "topic" && request.text.includes("cake") ? [{ name: "Food" }] : [],
+        }),
+      ),
+    );
+    const ran = await runCli(tagArgs(path));
+    expect(ran.stderr).toBe("");
+    expect(ran.code).toBe(0);
+    expect(requests).toHaveLength(9);
+    const rows = readOutput(path("out.csv"));
+    expect(rows[0]).toEqual([
+      "id",
+      ...["topic", "mood", "visit"].flatMap((axis) => [axis, `${axis}.key`, `${axis}.current`, `${axis}.failure`]),
+    ]);
+    const keys = new Map(
+      (await preparePrompts(DEFINITION, settingsWith({ method: "a", evidence: "none" }))).map((prompt) => [
+        prompt.axis,
+        prompt.key,
+      ]),
+    );
+    expect(rows[1]?.slice(0, 5)).toEqual(["r1", "Food", keys.get("topic"), "yes", ""]);
+    expect(JSON.parse(readText(path("out.run.json")))).toMatchObject({
+      settings: { method: "a", evidence: "none" },
+      totals: { claimed: 9, succeeded: 9, failed: 0 },
+    });
+  });
+
   it("exits with 1 and names the failure when an answer is not one of the choices", async () => {
     stubModel((request) =>
       request.axis === "topic" && request.text.includes("Slow")

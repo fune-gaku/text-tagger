@@ -637,6 +637,52 @@ describe("submit", () => {
   });
 });
 
+describe("settings that name no method, which run the default method a", () => {
+  const A_ANSWER = '{"reasoning":"It is about the cake.","tags":[{"name":"Food"}]}';
+
+  beforeEach(() => {
+    writeFileSync(path("settings.yaml"), stringify({ model: "a-model", input: { id: "id", text: ["review"] } }));
+  });
+
+  it("prompt gives method a's key and answer type", async () => {
+    const ran = await runCli(rowArgs("prompt", "r1", "topic"));
+    expect(ran.code).toBe(0);
+    const [prompt] = await preparePrompts(DEFINITION, settingsWith({ method: "a", evidence: "none" }));
+    const json = jsonOf(ran);
+    expect(json.key).toBe(prompt?.key);
+    expect(json.answerType).toEqual(prompt?.answerType);
+    expect(json.answerType).toMatchObject({ schema: { required: ["reasoning", "tags"] } });
+  });
+
+  it("check passes method a's answer with no quotes, and stops one with quotes", async () => {
+    const ran = await runCli(rowArgs("check", "r1", "topic", "--answer", "-"), { stdin: A_ANSWER });
+    expect(ran.code).toBe(0);
+    expect(jsonOf(ran)).toEqual({
+      axis: "topic",
+      id: "r1",
+      ok: true,
+      tags: [{ name: "Food", quotes: [] }],
+      violations: [],
+    });
+    const quoted = await runCli(rowArgs("check", "r1", "topic", "--answer", "-"), { stdin: GOOD_ANSWER });
+    expect(quoted.code).toBe(1);
+    expect(jsonOf(quoted)).toMatchObject({ ok: false, violations: [{ kind: "shape" }] });
+  });
+
+  it("next and submit keep method a's answer as a success, with no quotes", async () => {
+    const handed = await nextJudgment();
+    expect(handed.answerType).toMatchObject({ schema: { required: ["reasoning", "tags"] } });
+    const ran = await submitWith(field(handed, "attempt"), A_ANSWER);
+    expect(ran.code).toBe(0);
+    expect(jsonOf(ran)).toEqual({ status: "written", axis: "topic", id: "r1", ok: true, violations: [] });
+    expect(readEvents(statePath).at(-1)).toMatchObject({
+      t: "write",
+      attempt: handed.attempt,
+      outcome: { kind: "success", tags: [{ name: "Food", quotes: [] }] },
+    });
+  });
+});
+
 describe("the output only after the cleanup", () => {
   it.each(["next", "submit"] as const)(
     "%s prints nothing and ends with 1 when its lock cannot be removed",

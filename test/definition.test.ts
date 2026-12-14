@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { stringify } from "yaml";
-import { parseDefinition, parseSettings, type Issue } from "../src/index.ts";
+import { checkSettings, parseDefinition, parseSettings, type Issue } from "../src/index.ts";
 
 const SOURCE = "reviews.yaml";
 
@@ -212,8 +212,8 @@ describe("parseSettings", () => {
       value: {
         model: "a-model",
         agent: "openAIAgent",
-        method: "bprime",
-        evidence: "position",
+        method: "a",
+        evidence: "none",
         rejudge: "new",
         batch: 20,
         maxAttempts: 3,
@@ -236,6 +236,32 @@ describe("parseSettings", () => {
       ]);
     }
     expect(settingsIssues({ ...minimal, method: "a", evidence: "none" })).toEqual([]);
+  });
+
+  it("stops position or text when method is not set, as the default method a, and says how to quote", () => {
+    const issue = (source: string) => ({
+      source,
+      path: "/evidence",
+      message: "must be none with method a, the default when method is not set; set method: bprime to quote the text",
+    });
+    for (const evidence of ["position", "text"]) {
+      expect(settingsIssues({ ...minimal, evidence })).toEqual([issue("settings.yaml")]);
+      const checked = checkSettings({ ...minimal, evidence }, "settings.yaml");
+      expect(checked.ok ? [] : checked.issues).toEqual([issue("settings.yaml")]);
+      const flagged = parseSettings(stringify(minimal), "settings.yaml", { evidence });
+      expect(flagged.ok ? [] : flagged.issues).toEqual([issue("flags")]);
+    }
+    expect(settingsIssues({ ...minimal, evidence: "none" })).toEqual([]);
+  });
+
+  it("defaults evidence to position with method bprime, and takes position, text or none there", () => {
+    const parsed = parseSettings(stringify({ ...minimal, method: "bprime" }), "settings.yaml");
+    expect(parsed.ok && parsed.value.evidence).toBe("position");
+    for (const evidence of ["position", "text", "none"]) {
+      expect(settingsIssues({ ...minimal, method: "bprime", evidence })).toEqual([]);
+    }
+    const flagged = parseSettings(stringify({ ...minimal, evidence: "text" }), "settings.yaml", { method: "bprime" });
+    expect(flagged.ok && [flagged.value.method, flagged.value.evidence]).toEqual(["bprime", "text"]);
   });
 
   it("reports the evidence rule together with other problems", () => {
