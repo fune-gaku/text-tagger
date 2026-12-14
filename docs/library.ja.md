@@ -50,8 +50,9 @@ import { assembleText, checkAnswer, preparePrompts } from "@fune-gaku/text-tagge
 
 const [prompt] = await preparePrompts(definition.value, settings.value);
 const row = assembleText({ 感想: "ケーキがおいしかった。" }, settings.value.input.text);
-const checked = await checkAnswer(prompt, row, '{"tags":[{"name":"料理","quote":"ケーキ"}]}');
-// checked: { ok, tags: [{ name, quotes: [{ start, end }] }], violations: [{ kind, count }] }
+const checked = await checkAnswer(prompt, row, '{"reasoning":"ケーキの話。","tags":[{"name":"料理"}]}');
+// checked: { ok, tags: [{ name, quotes }], violations: [{ kind, count }] }
+// quotes は、方法 A では空、B' では本文の中の位置（[{ start, end }]）
 ```
 
 - `preparePrompts` は、軸ごとに送る文（`system`・`user` のひな形）・答えの形（`answerType`）・鍵（`key`）を、`runTagging` と同じグラフで作ります。何も送りません

@@ -71,7 +71,7 @@ input:
 | `input.id`    | （必須）                      | `--id`               | 入力 CSV の ID の列                                                                                                                      |
 | `input.text`  | （必須）                      | `--text`（何度でも） | 本文の列（1 つ以上・重ならない・ID の列でない）。この順に送る本文に並ぶ                                                                  |
 | `agent`       | `openAIAgent`                 | `--agent`            | `tag` は `openAIAgent`。エージェントの経路は `agent:<名前>`（英数字・`.`・`_`・`-` で 64 字まで）                                        |
-| `method`      | `bprime`                      | `--method`           | `bprime`（B'）か `a`（A）。[判定の方法](#判定の方法)                                                                                     |
+| `method`      | `a`                           | `--method`           | `bprime`（B'）か `a`（A）。[判定の方法](#判定の方法)                                                                                     |
 | `evidence`    | B' は `position`、A は `none` | `--evidence`         | 出力の引用の列の見せ方: `position`・`text`・`none`。A は `none` だけ                                                                     |
 | `rejudge`     | `new`                         | `--rejudge`          | `new` か `all`。[判定し直しの決まり](#判定し直しの決まり)                                                                                |
 | `batch`       | `20`                          | `--batch`            | 1 回の束で、軸ごとに取り出す行の数（1〜1000）。`tag` だけ                                                                                |
@@ -84,7 +84,7 @@ input:
 
 1 回の判定は、1 行の本文を 1 つの軸について、1 回の要求でモデルに送ります（`tag` では、失敗した要求を openai SDK が再試行することがあります）。送る文は、軸のラベルと説明・選択肢の一覧・答え方（system）と、`Text:` に続く本文（user）です。中身は `text-tagger prompt` で見られます。答えは JSON Schema で形を決めて求め（structured output）、返ってきた答えを確かめてから残します。
 
-### B'（`method: bprime`・既定）
+### B'（`method: bprime`）
 
 当てはまる選択肢だけを、名前と、本文からの引用で答えます。
 
@@ -100,7 +100,7 @@ input:
 
 `evidence` は出力の引用の列の見せ方だけを決めます。B' は `evidence: none` でも、答えに引用が要ります（確かめたうえで、列を出さないだけです）。
 
-### A（`method: a`）
+### A（`method: a`・既定）
 
 まず `reasoning` に、本文と各選択肢の関係を数文で書き、そのあと当てはまる選択肢の名前を答えます。
 

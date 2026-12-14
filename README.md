@@ -4,9 +4,9 @@
 
 **English** · [日本語](README.ja.md)
 
-A tool that tags texts once you write a definition file (a tagger). An LLM picks from the definition's choices and shows the words in the text behind each tag. No training needed.
+A tool that tags texts once you write a definition file (a tagger). An LLM picks from the definition's choices. No model training needed.
 
-The words behind each tag (quotes from the text) come with the default method, B'. With method A, or with `evidence: none`, the output has no quotes column ([Definitions and settings](docs/definition.md)).
+The words behind each tag (quotes from the text) come with method B'. With the default method, A, or with `evidence: none`, the output has no quotes column ([Definitions and settings](docs/definition.md)).
 
 The author has had an LLM tag safety reports to sort and organize them. This tool puts that approach into a form you use by writing a definition file.
 
@@ -41,12 +41,12 @@ The sample is there to show how the tool works, not to show that its 4M judgment
 | Column           | What it holds                                                                                                                                                                                                                                                         |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<axis>`         | The tags, one per line                                                                                                                                                                                                                                                |
-| `<axis>.quotes`  | The quote behind each tag. By default its place in the text sent (`Man [12,20]`); with `evidence: text`, the quoted words (`Man: 急ぎの注文が重なり`)                                                                                                                 |
+| `<axis>.quotes`  | The quote behind each tag (method B' only). With `evidence: position`, its place in the text sent (`Man [12,20]`); with `evidence: text`, the quoted words (`Man: 急ぎの注文が重なり`)                                                                                |
 | `<axis>.key`     | The key of the judgment that gave the result, made from the agent, the model, the system text sent (the axis's label and description, and its choices), the user template, the answer's shape and the method. The row's text is not in the key but in the fingerprint |
 | `<axis>.current` | `yes` if the result is for the current key and text, otherwise `no`; empty when there is no result                                                                                                                                                                    |
 | `<axis>.failure` | When a judgment failed with the current key and text: the last failure's kinds and the attempts (`choice (attempts 1 of 3)`, for example)                                                                                                                             |
 
-Only the default method, B', returns quotes; method A does not. To get quotes after tagging with A, switch to B' and add `--rejudge all`, or use another `--out`. How places are counted, and how each column is decided, is in [Usage](docs/usage.md).
+Only method B' returns quotes; the default method, A, does not. To get quotes after tagging with A, switch to B' and add `--rejudge all`, or use another `--out`. How places are counted, and how each column is decided, is in [Usage](docs/usage.md).
 
 The output is UTF-8 with a byte order mark, and opens in a spreadsheet. A cell that starts with a character a spreadsheet reads as a formula (`=`, `+`, `-`, `@` and others) gets a leading `'`, ids included. To match such ids by machine, use the state file.
 
@@ -104,7 +104,7 @@ This tool does not promise that its judgments are right. Its accuracy has not be
 - [LangExtract](https://github.com/google/langextract) (Python): extracts structured information from texts from instructions and a few examples, and maps each extraction to its place in the text.
 - [quallmer](https://github.com/quallmer/quallmer) (R): codes texts and other material qualitatively with an LLM from a codebook you define, and has functions that measure agreement with people's coding.
 
-text-tagger keeps to picking from a definition's choices, and with the default method, B', checks each tag's quote against the text (TypeScript, with a CLI).
+text-tagger keeps to picking from a definition's choices, and with method B', checks each tag's quote against the text (TypeScript, with a CLI).
 
 ## More
 

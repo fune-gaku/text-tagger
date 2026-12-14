@@ -2,7 +2,7 @@
   "name": "@fune-gaku/text-tagger",
   "version": "0.0.0",
   "private": true,
-  "description": "Tag text with the choices a definition file lists, using an LLM, with the words in the text behind each tag.",
+  "description": "Tag text with the choices a definition file lists, using an LLM. No model training needed.",
   "license": "MIT",
   "type": "module",
   "engines": {

@@ -1,6 +1,6 @@
 ---
 name: text-tagger-define
-description: Write or change the definition file and the settings file for text-tagger, a tool that tags texts with the choices a definition lists, using an LLM, and with its default method quotes the words behind each tag. Use when the user wants to set text-tagger up for a kind of text, add or change an axis or its choices, or fix a definition or settings file that does not validate.
+description: Write or change the definition file and the settings file for text-tagger, a tool that tags texts with the choices a definition lists, using an LLM (with method B', it also quotes the words behind each tag). Use when the user wants to set text-tagger up for a kind of text, add or change an axis or its choices, or fix a definition or settings file that does not validate.
 ---
 
 # Write a text-tagger definition and its settings
@@ -51,7 +51,7 @@ input:
   text: [review]
 ```
 
-`model` and `input` are needed. The others have defaults: `method` (`bprime`: each tag quotes the text; `a`: a required `reasoning`, then the names without quotes, with `evidence: none`), `evidence` (`position`, `text` or `none`: what the output shows for each quote), `rejudge`, `batch`, `maxAttempts`, `concurrency`, and `agent` (`openAIAgent` for `text-tagger tag`; `agent:<name>` when an agent answers by itself).
+`model` and `input` are needed. The others have defaults: `method` (`a`, the default: a required `reasoning`, then the names without quotes, with `evidence: none`; `bprime`: each tag quotes the text), `evidence` (`position`, `text` or `none`: what the output shows for each quote with `bprime`), `rejudge`, `batch`, `maxAttempts`, `concurrency`, and `agent` (`openAIAgent` for `text-tagger tag`; `agent:<name>` when an agent answers by itself).
 
 ## Check
 

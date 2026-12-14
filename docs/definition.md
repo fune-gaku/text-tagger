@@ -71,7 +71,7 @@ input:
 | `input.id`    | (needed)                          | `--id`                | The input CSV's id column                                                                                                                                                                                             |
 | `input.text`  | (needed)                          | `--text` (many times) | The text columns (one or more, none twice, not the id column), in the order they appear in the text sent                                                                                                              |
 | `agent`       | `openAIAgent`                     | `--agent`             | `openAIAgent` for `tag`; `agent:<name>` for the agent's route (letters, digits, `.`, `_` and `-`, up to 64)                                                                                                           |
-| `method`      | `bprime`                          | `--method`            | `bprime` (B') or `a` (A); see [The methods](#the-methods)                                                                                                                                                             |
+| `method`      | `a`                               | `--method`            | `bprime` (B') or `a` (A); see [The methods](#the-methods)                                                                                                                                                             |
 | `evidence`    | `position` with B', `none` with A | `--evidence`          | How the output shows the quotes: `position`, `text` or `none`. Only `none` with A                                                                                                                                     |
 | `rejudge`     | `new`                             | `--rejudge`           | `new` or `all`; see [When a row is judged again](#when-a-row-is-judged-again)                                                                                                                                         |
 | `batch`       | `20`                              | `--batch`             | How many rows each axis takes in one batch (1 to 1000). `tag` only                                                                                                                                                    |
@@ -84,7 +84,7 @@ The settings file is YAML in UTF-8. Any other key stops. `agent` also accepts `a
 
 One judgment sends one row's text, on one axis, to the model in one request (with `tag`, the openai SDK may retry a request that fails). What is sent is the axis's label and description, the list of choices and how to answer (system), and the text after `Text:` (user); `text-tagger prompt` shows it. The answer is asked for in a shape set by a JSON Schema (structured output), and checked before it is kept.
 
-### B' (`method: bprime`, the default)
+### B' (`method: bprime`)
 
 The answer names only the choices that apply, each with a quote from the text.
 
@@ -100,7 +100,7 @@ The answer names only the choices that apply, each with a quote from the text.
 
 `evidence` decides only how the output's quotes column shows the quotes. With B', the answer needs quotes even with `evidence: none`: they are checked, and only the column is left out.
 
-### A (`method: a`)
+### A (`method: a`, the default)
 
 The answer first writes, in `reasoning`, a few sentences on how the text relates to each choice, then names the choices that apply.
 

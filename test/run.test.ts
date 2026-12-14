@@ -3,8 +3,10 @@
 // made up (tagging-fixtures.ts); test/openai-agent.test.ts runs the real openAIAgent.
 import { GraphAI, GraphAILogger } from "graphai";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stringify } from "yaml";
 import {
   TaggingError,
+  parseSettings,
   preparePrompts,
   runTagging,
   type ClaimedRow,
@@ -406,6 +408,31 @@ describe("one pass", () => {
       }),
     );
     const summary = await pass(send, store, settingsWith({ method: "a", evidence: "none" }));
+    expect(summary.totals).toMatchObject({ succeeded: 9, failed: 0 });
+    const first = store.writes.find((write) => write.target.axis === "topic" && write.target.id === "r1");
+    expect(first?.outcome).toMatchObject({ kind: "success", tags: [{ name: "Food", quotes: [] }] });
+  });
+
+  it("runs method a, with no quotes, when the settings do not name a method", async () => {
+    const parsed = parseSettings(
+      stringify({ model: "a-model", input: { id: "id", text: ["review"] } }),
+      "settings.yaml",
+    );
+    if (!parsed.ok) throw new Error("the settings are not valid");
+    expect([parsed.value.method, parsed.value.evidence]).toEqual(["a", "none"]);
+    const prompts = await preparePrompts(DEFINITION, parsed.value);
+    for (const prompt of prompts) {
+      expect(prompt.quotes).toBe(false);
+      expect(prompt.answerType).toMatchObject({ schema: { required: ["reasoning", "tags"] } });
+    }
+    const store = recording(await memory(RECORDS, parsed.value));
+    const send = mockSend((call) =>
+      answer(call, {
+        reasoning: "It is about what was eaten.",
+        tags: call.axis === "topic" && call.text.includes("cake") ? [{ name: "Food" }] : [],
+      }),
+    );
+    const summary = await pass(send, store, parsed.value);
     expect(summary.totals).toMatchObject({ succeeded: 9, failed: 0 });
     const first = store.writes.find((write) => write.target.axis === "topic" && write.target.id === "r1");
     expect(first?.outcome).toMatchObject({ kind: "success", tags: [{ name: "Food", quotes: [] }] });

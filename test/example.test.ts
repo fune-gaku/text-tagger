@@ -1,6 +1,6 @@
 // The 4M sample in examples/4m, as the README runs it: its definition and settings validate, its
 // reports are 20 rows, and tag runs on a copy of it with fetch replaced (the real openAIAgent and
-// openai SDK send), writing tags and quotes that point into the text sent; a second run sends nothing.
+// openai SDK send), with the default method a: it writes the tags and no quotes; a second run sends nothing.
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -32,16 +32,15 @@ function reports(): string[][] {
   return parseCsv(text).map((record) => record.cells);
 }
 
-/** What the made-up model answers for a report: a choice by the row's place in the file, quoting the start of 内容. */
-function planned(): Map<string, { id: string; name: string | null; quote: string }> {
-  const byContent = new Map<string, { id: string; name: string | null; quote: string }>();
+/** What the made-up model answers for a report: a choice by the row's place in the file. */
+function planned(): Map<string, { id: string; name: string | null }> {
+  const byContent = new Map<string, { id: string; name: string | null }>();
   reports()
     .slice(1)
     .forEach(([id = "", , content = ""], index) => {
       byContent.set(content, {
         id,
         name: id === NO_TAGS ? null : (CHOICES[index % CHOICES.length] ?? null),
-        quote: content.slice(0, 8),
       });
     });
   return byContent;
@@ -99,50 +98,37 @@ describe("the 4M sample", () => {
     }
   });
 
-  it("is tagged by tag, with quotes that point into the text sent, and sends nothing the second time", async () => {
+  it("is tagged by tag with the default method a, without quotes, and sends nothing the second time", async () => {
     const answers = planned();
     const requests = stubModel((request: Request) => {
       const plan = answers.get(contentOf(request.text));
-      const tags = plan === undefined || plan.name === null ? [] : [{ name: plan.name, quote: plan.quote }];
-      return completion(JSON.stringify({ tags }));
+      const tags = plan === undefined || plan.name === null ? [] : [{ name: plan.name }];
+      return completion(JSON.stringify({ reasoning: "The report names the factor.", tags }));
     });
     const ran = await runCli(tagArgs());
     expect(ran.stderr).toBe("");
     expect(ran.code).toBe(0);
     expect(requests).toHaveLength(20);
     expect(new Set(requests.map((request) => request.model))).toEqual(new Set(["gpt-6-luna"]));
-    const sent = new Map(requests.map((request) => [answers.get(contentOf(request.text))?.id ?? "", request.text]));
 
     const [header, ...rows] = readOutput(at("result.csv"));
-    expect(header).toEqual([
-      "id",
-      "factor_4m",
-      "factor_4m.quotes",
-      "factor_4m.key",
-      "factor_4m.current",
-      "factor_4m.failure",
-    ]);
+    expect(header).toEqual(["id", "factor_4m", "factor_4m.key", "factor_4m.current", "factor_4m.failure"]);
     expect(rows).toHaveLength(20);
-    for (const [id = "", tags, quotes = "", , current, failure] of rows) {
+    for (const [id = "", tags, , current, failure] of rows) {
       const plan = [...answers.values()].find((each) => each.id === id);
       expect(current).toBe("yes");
       expect(failure).toBe("");
       if (plan === undefined || plan.name === null) {
         expect(id).toBe(NO_TAGS);
         expect(tags).toBe("");
-        expect(quotes).toBe("");
         continue;
       }
       expect(tags).toBe(plan.name);
-      const match = /^(\S+) \[(\d+),(\d+)\]$/.exec(quotes);
-      expect(match?.[1]).toBe(plan.name);
-      const text = sent.get(id) ?? "";
-      expect(text.slice(Number(match?.[2]), Number(match?.[3]))).toBe(plan.quote);
     }
 
     expect(JSON.parse(readText(at("result.run.json")))).toMatchObject({
       definition: { name: "4M（見本）", version: "1" },
-      settings: { model: "gpt-6-luna", method: "bprime", evidence: "position" },
+      settings: { model: "gpt-6-luna", method: "a", evidence: "none" },
       totals: { claimed: 20, succeeded: 20, failed: 0 },
       rows: 20,
       planned: 20,
