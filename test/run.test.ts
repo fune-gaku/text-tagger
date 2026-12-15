@@ -744,8 +744,8 @@ describe("a refused request", () => {
         expect(held).toHaveLength(2);
       });
       held[0]?.reject(apiError("AuthenticationError", 401));
-      // The refusal frees a slot while the other request is still out: the rows waiting for it
-      // start there and fail without a request.
+      // The refusal frees a slot while the other request is still out: no request starts in it.
+      // When the rows waiting for it run is not observed; the counts below show they were refused.
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(send.calls).toHaveLength(2);
       const other = held[1];
