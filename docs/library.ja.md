@@ -30,13 +30,14 @@ if (!definition.ok || !settings.ok) throw new Error("the definition or the setti
 const store = await createMemoryStore(records, settings.value.input); // records: [{ id: "1", 感想: "…" }, …]
 for (;;) {
   const pass = await runTagging(definition.value, settings.value, { agents: { openAIAgent }, store });
+  if (pass.refusal !== null) throw new Error(`the API refused a request: ${pass.refusal}`);
   if (!pass.hasWork) break;
 }
 console.log(store.entries());
 ```
 
 - `parseDefinition(text, source)`・`parseSettings(text, source, overrides?)` は YAML の文字列を読んで確かめ、`{ ok: true, value }` か、問題の一覧 `{ ok: false, issues }` を返します。データを確かめるなら `checkDefinition`・`checkSettings` です。`parseSettings`・`checkSettings` は既定の値を埋めます
-- `runTagging(definition, settings, options)` は **1 回分**（各軸が保管の口から 1 束ずつ取り出して送り、答えを確かめて書く）を動かし、その回の件数を返します。`hasWork` が `true` なら、まだ残りがあるかもしれないので、呼ぶ側が繰り返します
+- `runTagging(definition, settings, options)` は **1 回分**（各軸が保管の口から 1 束ずつ取り出して送り、答えを確かめて書く）を動かし、その回の件数を返します。`hasWork` が `true` なら、まだ残りがあるかもしれないので、呼ぶ側が繰り返します。API が要求を断ったとき（HTTP 401・403・404。送る agent が投げたエラーのクラス名と `status` で見分ける）は、その回の残りを送らず、断られた組と送らなかった組を書かずに `refused` に数え（試行は開いたまま残り、失敗に数えない）、`refusal` にその種類を入れ、`hasWork` を `false` にします。`hasWork` が `false` でも、判定していない組が残っていることがあるので、`refusal` を先に見ます
 - `options.agents.openAIAgent` が送る agent です。今受け付けるのは `openAIAgent` だけで、ほかの agent は今後の予定です。`options.apiKey` を渡さなければ、openai SDK の既定（環境変数 `OPENAI_API_KEY`）になります。送り先は OpenAI の API（`OPENAI_BASE_URL`）です
 - 同時に送る数は `settings.concurrency` です。送るノードのラベルは `llm` に決まっていて、今は呼ぶ側から差し替えられません
 - 入力が正しくないとき、グラフが止まったときは `TaggingError` を投げます。メッセージはエラーの種類だけを示し、本文を含みません（入力の問題は `issues` にあります）

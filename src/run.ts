@@ -11,6 +11,7 @@ import {
 import {
   GraphAI,
   GraphAILogger,
+  type AgentFunction,
   type AgentFunctionInfo,
   type AgentFunctionInfoDictionary,
   type GraphData,
@@ -18,7 +19,7 @@ import {
 import { parse } from "yaml";
 import { answerCheckAgent } from "./agents/answer-check.ts";
 import { countAgent } from "./agents/count.ts";
-import { errorKind } from "./agents/error-kind.ts";
+import { type Refusal, RefusedError, errorKind, refusalOf } from "./agents/error-kind.ts";
 import { type Violation, isPlainRecord, isRecord } from "./agents/guards.ts";
 import { renderAgent } from "./agents/render.ts";
 import { sha256Agent } from "./agents/sha256.ts";
@@ -42,6 +43,11 @@ export type Counts = {
   failed: number;
   stale: number;
   unrecorded: number;
+  /**
+   * Claimed but not judged, as the API refused a request in this pass (TaggingSummary.refusal): the
+   * refused ones, and the ones not sent after it. Nothing is written for them; their attempts stay open.
+   */
+  refused: number;
   claimErrors: number;
   inputTokens: number;
   outputTokens: number;
@@ -50,11 +56,14 @@ export type Counts = {
 export type AxisSummary = { axis: string; key: string } & Counts;
 
 /**
- * One pass's counts. hasWork: some axis claimed a full batch, so calling again may find more.
+ * One pass's counts. hasWork: some axis claimed a full batch, so calling again may find more; it is
+ * false when the API refused a request, whatever was claimed. refusal: the kind of the first request
+ * the API refused in this pass (HTTP 401, 403 or 404), after which nothing more was sent; null if
+ * none was. A false hasWork does not mean the work is done: check refusal first.
  * The counts are this pass's only: add up every pass of a run, and ask the store about rows that
  * reached maxAttempts in an earlier run (rules.ts isExhausted), to tell whether everything is done.
  */
-export type TaggingSummary = { hasWork: boolean; axes: AxisSummary[]; totals: Counts };
+export type TaggingSummary = { hasWork: boolean; refusal: Refusal | null; axes: AxisSummary[]; totals: Counts };
 
 export type TaggingOptions = {
   /** The agent that sends to the LLM, registered under its name. Only openAIAgent for now. */
@@ -81,6 +90,7 @@ const COUNT_KEYS = [
   "failed",
   "stale",
   "unrecorded",
+  "refused",
   "claimErrors",
   "inputTokens",
   "outputTokens",
@@ -91,6 +101,11 @@ const COUNT_KEYS = [
  * text to the LLM and nowhere else: not to a log, not to an exception's message, not to the
  * store's write. The send agent and its SDK are outside that: the openai SDK, for one, logs the
  * details of requests and answers when OPENAI_LOG=debug.
+ *
+ * When the send agent throws what the API throws for HTTP 401, 403 or 404 (error-kind.ts refusalOf),
+ * the pass sends nothing more: requests on their way are waited for, and the rows still to be sent
+ * fail without a request. Neither the refused rows nor those are written (their attempts stay open,
+ * and no failure is counted), and the summary names the refusal.
  *
  * GraphAI logs a failing node's inputs, which hold the text, so this sets GraphAI's logger, for the
  * whole process, to one that writes nothing, and does not set it back (GraphAI cannot say what it
@@ -104,6 +119,7 @@ export async function runTagging(
 ): Promise<TaggingSummary> {
   const checked = checkInputs(definition, settings, options);
   GraphAILogger.setLogger(() => undefined);
+  const gate: Gate = { refusal: null };
   let results: unknown;
   try {
     const graph = new GraphAI(
@@ -114,7 +130,7 @@ export async function runTagging(
           labels: { llm: checked.settings.concurrency },
         },
       },
-      agentsFor(checked.send),
+      agentsFor(sendInfo(checked.send, gate)),
       { config: configFor(checked.store, checked.apiKey), graphLoader: ({ fileName }) => loadNested(fileName) },
     );
     graph.injectValue("definition", checked.definition);
@@ -127,13 +143,13 @@ export async function runTagging(
     // its kind goes on.
     throw new TaggingError(`the graph stopped (${errorKind(error)})`);
   }
-  return summarize(results, checked.settings.batch);
+  return summarize(results, checked.settings.batch, gate.refusal);
 }
 
 type Checked = {
   definition: Definition;
   settings: Settings;
-  send: AgentFunctionInfo;
+  send: SendFunction;
   store: CalledStore;
   apiKey: string | undefined;
   versions: Record<string, string>;
@@ -382,13 +398,13 @@ function readOptions(options: unknown, issues: Issue[]): Omit<Checked, "definiti
   const given = isRecord(options) ? options : {};
   if (!isRecord(options)) add("", "must be an object");
   const agents = given.agents;
-  let send: AgentFunctionInfo | undefined;
+  let send: SendFunction | undefined;
   if (!isRecord(agents)) add("/agents", "must be an object");
   else {
     for (const name of Object.keys(agents)) if (name !== "openAIAgent") add(`/agents/${name}`, "is not a known key");
     const offered = agents.openAIAgent;
     const agent = isRecord(offered) ? offered.agent : undefined;
-    if (isAgentFunction(agent)) send = sendInfo(agent);
+    if (isAgentFunction(agent)) send = agent;
     else add("/agents/openAIAgent", "must be an agent (an object with an agent function)");
   }
   const store = snapshotStore(given.store);
@@ -410,16 +426,39 @@ function readOptions(options: unknown, issues: Issue[]): Omit<Checked, "definiti
   return { send, store, apiKey, versions: versions ?? {} };
 }
 
-function isAgentFunction(value: unknown): value is AgentFunctionInfo["agent"] {
+/** The caller's send agent, typed with GraphAI's defaults (its own type takes any). */
+type SendFunction = AgentFunction;
+
+function isAgentFunction(value: unknown): value is SendFunction {
   return typeof value === "function";
 }
+
+/** One pass's state: the first refusal, once the API has refused a request. */
+type Gate = { refusal: Refusal | null };
 
 /**
  * The send agent as GraphAI sees it: the caller's function and nothing else of what they passed.
  * GraphAI also reads hasGraphData, inputs and cacheType from an agent's info, and hasGraphData
  * would make it pass the whole config instead of this agent's part, dropping the fixed baseURL.
+ *
+ * The function is wrapped: once a send has been refused (refusalOf), the gate keeps the first kind
+ * and every send after it in the pass throws a RefusedError without calling the caller's function.
+ * GraphAI calls a send node's agent when the node starts, once the llm label has room, so the rows
+ * waiting for room are not sent. The refused send throws a RefusedError too, in place of the API's
+ * error, whose message is not kept.
  */
-function sendInfo(agent: AgentFunctionInfo["agent"]): AgentFunctionInfo {
+function sendInfo(send: SendFunction, gate: Gate): AgentFunctionInfo {
+  const agent: SendFunction = async (context) => {
+    if (gate.refusal !== null) throw new RefusedError();
+    try {
+      return await send(context);
+    } catch (error) {
+      const refusal = refusalOf(error);
+      if (refusal === null) throw error;
+      gate.refusal ??= refusal;
+      throw new RefusedError();
+    }
+  };
   return {
     name: "openAIAgent",
     agent,
@@ -480,13 +519,14 @@ function loadNested(fileName: string): GraphData {
   throw new TaggingError("tagging.yaml asked for a graph it does not ship");
 }
 
-function summarize(results: unknown, batch: number): TaggingSummary {
+function summarize(results: unknown, batch: number, refusal: Refusal | null): TaggingSummary {
   const axes = isRecord(results) && isRecord(results.axes) ? results.axes.summary : undefined;
   if (!Array.isArray(axes)) throw new TaggingError("the graph returned an unexpected result");
   const summaries = axes.map(axisSummary);
   const totals = zeroCounts();
   for (const summary of summaries) for (const key of COUNT_KEYS) totals[key] += summary[key];
-  return { hasWork: summaries.some((summary) => summary.claimed === batch), axes: summaries, totals };
+  const hasWork = refusal === null && summaries.some((summary) => summary.claimed === batch);
+  return { hasWork, refusal, axes: summaries, totals };
 }
 
 function axisSummary(value: unknown): AxisSummary {
@@ -513,6 +553,7 @@ function zeroCounts(): Counts {
     failed: 0,
     stale: 0,
     unrecorded: 0,
+    refused: 0,
     claimErrors: 0,
     inputTokens: 0,
     outputTokens: 0,

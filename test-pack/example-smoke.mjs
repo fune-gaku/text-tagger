@@ -1,7 +1,8 @@
 // The 4M sample (examples/4m, copied into ./example by scripts/test-pack.ts) with the installed
 // package, as the README runs it: validate through the text-tagger command, then tag with the same
 // arguments through the package's /cli entry in this process, with fetch replaced so that nothing is
-// sent. The sample names no method, so tag runs the default method a and writes no quotes. It is run
+// sent. First a run whose requests are refused with HTTP 401 (to another output) stops at the first
+// one: the installed SDK's error is told by its class name and status. The sample names no method, so tag runs the default method a and writes no quotes. It is run
 // from the folder the package was installed into, by scripts/test-pack.ts and in CI with the oldest
 // Node the package supports. It writes only in a new folder inside that one, and removes it; the
 // command gets a made-up key.
@@ -25,8 +26,13 @@ try {
   });
 
   let sent = 0;
+  let refuse = true;
   globalThis.fetch = async (_input, init) => {
     sent += 1;
+    if (refuse) {
+      const error = { message: "made-up refusal", type: "invalid_request_error" };
+      return new Response(JSON.stringify({ error }), { status: 401, headers: { "content-type": "application/json" } });
+    }
     const body = JSON.parse(String(init?.body));
     const content = JSON.stringify({ reasoning: "The report names a person.", tags: [{ name: "Man" }] });
     const reply = {
@@ -63,6 +69,15 @@ try {
     "--out",
     "result.csv",
   ];
+  const refused = await main([...args.slice(0, -1), "refused.csv", "--concurrency", "1", "--yes"], io);
+  if (refused !== 1) throw new Error(`example-smoke: a refused tag ended with ${refused}, not 1`);
+  if (sent !== 1) throw new Error(`example-smoke: a refused tag sent ${sent} requests, not 1`);
+  if (!stderr.includes("(AuthenticationError, HTTP 401)")) {
+    throw new Error("example-smoke: a refused tag did not name AuthenticationError");
+  }
+  refuse = false;
+  sent = 0;
+  stderr = "";
   const code = await main([...args, "--yes"], io);
   if (code !== 0) throw new Error(`example-smoke: tag ended with ${code}: ${stderr}`);
   if (sent !== 20) throw new Error(`example-smoke: tag sent ${sent} requests, not 20`);

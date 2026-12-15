@@ -1,5 +1,6 @@
 // What the command writes after a run: the output CSV, one row per input row, and the run record.
 // Neither copies the text, except the quotes when the settings ask for evidence: text.
+import type { Refusal } from "../agents/error-kind.ts";
 import type { Definition, Settings } from "../definition.ts";
 import type { Entry } from "../rules.ts";
 import type { Counts } from "../run.ts";
@@ -90,13 +91,17 @@ function failureCell(
 
 export type AxisRun = { id: string; key: string; exhausted: number } & Counts;
 
-/** The run record: settings, counts and versions; no text, no definition texts, no paths, no column names. */
+/**
+ * The run record: settings, counts and versions, and the kind of request the API refused if it
+ * refused one; no text, no definition texts, no paths, no column names.
+ */
 export function runRecord(run: {
   version: string;
   definition: Definition;
   settings: Settings;
   axes: readonly AxisRun[];
   totals: Counts;
+  refusal: Refusal | null;
   versions: Record<string, string>;
   rows: number;
   planned: number;
@@ -120,6 +125,7 @@ export function runRecord(run: {
     },
     axes: run.axes,
     totals: run.totals,
+    refusal: run.refusal,
     versions: run.versions,
     rows: run.rows,
     planned: run.planned,

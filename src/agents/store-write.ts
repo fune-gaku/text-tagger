@@ -1,6 +1,6 @@
 import type { AgentFunction, AgentFunctionInfo } from "graphai";
 import type { Outcome, WriteTarget } from "../store.ts";
-import { errorKind, isErrorKind } from "./error-kind.ts";
+import { RefusedError, errorKind, isErrorKind } from "./error-kind.ts";
 import {
   AUTHOR,
   LICENSE,
@@ -21,6 +21,8 @@ export type Tally = {
   failed: number;
   stale: number;
   unrecorded: number;
+  /** The judgement ended with a RefusedError: nothing is written, and the attempt stays open. */
+  refused: number;
   inputTokens: number;
   outputTokens: number;
 };
@@ -181,24 +183,37 @@ function readTarget(inputs: Record<string, unknown>): {
 }
 
 /**
- * The target and the outcome, or nulls. A getter or a proxy in the inputs can throw, with a
- * message that may quote the text: that row is unrecorded, like any other input that cannot be used.
+ * The target and the outcome, or nulls; or refused, when the judgement ended with a RefusedError
+ * (runTagging's, after the API refused a request). A getter or a proxy in the inputs can throw, with
+ * a message that may quote the text: that row is unrecorded, like any other input that cannot be used.
  */
 function readRow(inputs: Record<string, unknown>): {
   read: ReturnType<typeof readTarget>;
   outcome: Outcome | null;
+  refused: boolean;
 } {
   try {
+    // Read once: what is checked for a refusal is what the outcome is built from.
+    const judged = inputs.judged;
+    if (wasRefused(judged)) return { read: null, outcome: null, refused: true };
     const read = readTarget(inputs);
-    return { read, outcome: read === null ? null : outcomeOf(inputs.judged, read) };
+    return { read, outcome: read === null ? null : outcomeOf(judged, read), refused: false };
   } catch {
-    return { read: null, outcome: null };
+    return { read: null, outcome: null, refused: false };
   }
+}
+
+/** Whether the judge node's result is an error that is this package's RefusedError. */
+function wasRefused(judged: unknown): boolean {
+  const failed = isRecord(judged) ? judged.onError : undefined;
+  return isRecord(failed) && failed.error instanceof RefusedError;
 }
 
 /**
  * Builds the outcome, hands it to the store and counts what happened. It never throws: a store
- * that throws or answers something else is unrecorded, and so is a malformed input.
+ * that throws or answers something else is unrecorded, and so is a malformed input. A judgement
+ * that ended with a RefusedError is not handed to the store at all and is counted as refused: the
+ * attempt stays open, so no failure is counted and the next run tries the row again.
  *
  * What reaches the store is built anew from checked values: no exception, message or error object,
  * only known violation kinds and error class names. The tag names are written as given. In
@@ -206,16 +221,21 @@ function readRow(inputs: Record<string, unknown>): {
  * uses this agent in a graph of its own is the one who checks them.
  */
 export async function writeRow(config: unknown, inputs: Record<string, unknown>): Promise<Tally> {
-  const { read, outcome } = readRow(inputs);
+  const { read, outcome, refused } = readRow(inputs);
   const tally: Tally = {
     claimed: 1,
     succeeded: 0,
     failed: 0,
     stale: 0,
     unrecorded: 0,
+    refused: 0,
     inputTokens: outcome?.inputTokens ?? 0,
     outputTokens: outcome?.outputTokens ?? 0,
   };
+  if (refused) {
+    tally.refused = 1;
+    return tally;
+  }
   let status: unknown = "unrecorded";
   // Decided before the store is called: what it does to the outcome cannot change the counts.
   const success = outcome?.kind === "success";
@@ -265,10 +285,11 @@ export const storeWriteAgent: AgentFunctionInfo = {
       failed: { type: "integer" },
       stale: { type: "integer" },
       unrecorded: { type: "integer" },
+      refused: { type: "integer" },
       inputTokens: { type: "integer" },
       outputTokens: { type: "integer" },
     },
-    required: ["claimed", "succeeded", "failed", "stale", "unrecorded", "inputTokens", "outputTokens"],
+    required: ["claimed", "succeeded", "failed", "stale", "unrecorded", "refused", "inputTokens", "outputTokens"],
   },
   samples: [
     {
@@ -285,12 +306,30 @@ export const storeWriteAgent: AgentFunctionInfo = {
         },
       },
       params: {},
-      result: { claimed: 1, succeeded: 1, failed: 0, stale: 0, unrecorded: 0, inputTokens: 120, outputTokens: 15 },
+      result: {
+        claimed: 1,
+        succeeded: 1,
+        failed: 0,
+        stale: 0,
+        unrecorded: 0,
+        refused: 0,
+        inputTokens: 120,
+        outputTokens: 15,
+      },
     },
     {
       inputs: { ...TARGET, judged: { onError: { message: "the message is not kept", error: {} } } },
       params: {},
-      result: { claimed: 1, succeeded: 0, failed: 1, stale: 0, unrecorded: 0, inputTokens: 0, outputTokens: 0 },
+      result: {
+        claimed: 1,
+        succeeded: 0,
+        failed: 1,
+        stale: 0,
+        unrecorded: 0,
+        refused: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+      },
     },
   ],
   description: "Writes one row's outcome to the store in config and counts it; never throws.",

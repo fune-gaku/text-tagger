@@ -36,6 +36,7 @@ export { sha256Agent } from "./agents/sha256.ts";
 export { substringAgent } from "./agents/substring.ts";
 export type { Span, Tag } from "./agents/substring.ts";
 export type { Violation } from "./agents/guards.ts";
+export type { Refusal } from "./agents/error-kind.ts";
 export { storeClaimAgent } from "./agents/store-claim.ts";
 export { storeWriteAgent } from "./agents/store-write.ts";
 export { OPENAI_BASE_URL, TaggingError, checkAnswer, preparePrompts, runTagging } from "./run.ts";

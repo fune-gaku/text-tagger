@@ -7,6 +7,7 @@ import { countViolations } from "../src/agents/count.ts";
 import { render } from "../src/agents/render.ts";
 import { sha256OfParts } from "../src/agents/sha256.ts";
 import { quoteTags } from "../src/agents/substring.ts";
+import { RefusedError, refusalOf } from "../src/agents/error-kind.ts";
 import { outcomeOf, writeRow } from "../src/agents/store-write.ts";
 import {
   answerCheckAgent,
@@ -19,6 +20,7 @@ import {
   type Outcome,
   type WriteTarget,
 } from "../src/index.ts";
+import { apiError } from "./tagging-fixtures.ts";
 
 function call(info: AgentFunctionInfo, namedInputs: Record<string, unknown>): Promise<unknown> {
   return info.agent({ ...defaultTestContext, params: {}, namedInputs });
@@ -506,7 +508,7 @@ describe("storeWriteAgent", () => {
   ])("counts a store that answers %s", async (_what, answer, judged, counted) => {
     const { store, writes } = recorder(answer);
     const tally = await writeRow({ store }, { ...TARGET, judged });
-    const zero = { claimed: 1, succeeded: 0, failed: 0, stale: 0, unrecorded: 0 };
+    const zero = { claimed: 1, succeeded: 0, failed: 0, stale: 0, unrecorded: 0, refused: 0 };
     expect(tally).toMatchObject({ ...zero, ...counted });
     expect(writes.map(([target]) => target)).toEqual([{ axis: "topic", id: "r1", attempt: "1" }]);
   });
@@ -552,6 +554,31 @@ describe("storeWriteAgent", () => {
       ["__proto__", "1.0"],
       ["a", "2"],
     ]);
+  });
+
+  it("counts a judgement that ended with a RefusedError as refused, and writes nothing", async () => {
+    const { store, writes } = recorder();
+    const judged = { onError: { message: "refused", error: new RefusedError() } };
+    const tally = await writeRow({ store }, { ...TARGET, judged });
+    expect(tally).toEqual({
+      claimed: 1,
+      succeeded: 0,
+      failed: 0,
+      stale: 0,
+      unrecorded: 0,
+      refused: 1,
+      inputTokens: 0,
+      outputTokens: 0,
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it("writes an error of another class named RefusedError as a failure", async () => {
+    const { store, writes } = recorder();
+    const judged = { onError: { message: "refused", error: apiError("RefusedError") } };
+    const tally = await writeRow({ store }, { ...TARGET, judged });
+    expect(tally).toMatchObject({ failed: 1, refused: 0 });
+    expect(writes[0]?.[1]).toMatchObject({ kind: "failure", violations: [{ kind: "error" }], error: "Error" });
   });
 
   it("counts a missing store as unrecorded", async () => {
@@ -616,5 +643,48 @@ describe("storeWriteAgent", () => {
   it("is registered under its name with samples", () => {
     expect(storeWriteAgent.name).toBe("storeWriteAgent");
     expect(storeWriteAgent.samples.length).toBeGreaterThan(0);
+  });
+});
+
+describe("refusalOf", () => {
+  it.each([
+    ["AuthenticationError", 401],
+    ["PermissionDeniedError", 403],
+    ["NotFoundError", 404],
+  ])("finds a %s with HTTP %i", (kind, status) => {
+    expect(refusalOf(apiError(kind, status))).toBe(kind);
+  });
+
+  const renamed = Object.assign(new Error("refused"), { status: 401 });
+  renamed.name = "AuthenticationError";
+  const throwing = apiError("AuthenticationError");
+  Object.defineProperty(throwing, "status", {
+    get() {
+      throw new Error("no status");
+    },
+  });
+  const noConstructor = new Proxy(apiError("AuthenticationError", 401), {
+    get(target, property, receiver) {
+      if (property === "constructor") throw new Error("no constructor");
+      const value: unknown = Reflect.get(target, property, receiver);
+      return value;
+    },
+  });
+  it.each([
+    ["the class name with no status", apiError("AuthenticationError")],
+    ["the class name with another refusal's status", apiError("AuthenticationError", 403)],
+    [
+      "the class name with the status as a string",
+      Object.defineProperty(apiError("NotFoundError"), "status", { value: "404" }),
+    ],
+    ["an object that is not an Error", { name: "AuthenticationError", status: 401 }],
+    ["an Error whose name alone was changed", renamed],
+    ["another class with status 401", apiError("RateLimitError", 401)],
+    ["a status that throws when read", throwing],
+    ["a constructor that throws when read", noConstructor],
+    ["a string", "AuthenticationError"],
+    ["undefined", undefined],
+  ])("finds nothing in %s", (_what, error) => {
+    expect(refusalOf(error)).toBeNull();
   });
 });

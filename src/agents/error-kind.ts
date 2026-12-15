@@ -34,6 +34,51 @@ export function isErrorKind(name: string): boolean {
   return name === "Error" || KNOWN.has(name);
 }
 
+/**
+ * A request the API refused for a reason that holds for the whole run (the key, its permissions, the
+ * model), not for one row: HTTP 401, 403 and 404 as the openai SDK throws them.
+ */
+export type Refusal = "AuthenticationError" | "PermissionDeniedError" | "NotFoundError";
+
+/** The HTTP status of each refusal. */
+export const REFUSAL_STATUS: Readonly<Record<Refusal, number>> = Object.freeze({
+  AuthenticationError: 401,
+  PermissionDeniedError: 403,
+  NotFoundError: 404,
+});
+
+const REFUSALS: readonly Refusal[] = ["AuthenticationError", "PermissionDeniedError", "NotFoundError"];
+
+/**
+ * The refusal an error is, or null: an Error whose class name and whose status (a number) are one
+ * of the pairs in REFUSAL_STATUS. It goes by that shape, not by the SDK's own classes, which the
+ * main entry does not import: an agent of the caller's that throws the same shape is taken at its
+ * word. The status is compared, never kept. Never throws.
+ */
+export function refusalOf(error: unknown): Refusal | null {
+  try {
+    if (!(error instanceof Error)) return null;
+    const className: unknown = error.constructor.name;
+    const status: unknown = "status" in error ? error.status : undefined;
+    return REFUSALS.find((kind) => kind === className && REFUSAL_STATUS[kind] === status) ?? null;
+  } catch {
+    // A getter or a proxy that throws: nothing can be told about it.
+    return null;
+  }
+}
+
+/**
+ * Thrown by runTagging in place of a send the API refused, and of every send after it in the same
+ * pass, which is not made. It holds nothing of the API's error. storeWriteAgent writes no outcome for
+ * it: the attempt stays open and no failure is counted.
+ */
+export class RefusedError extends Error {
+  constructor() {
+    super("the API refused a request in this pass");
+    this.name = "RefusedError";
+  }
+}
+
 /** The error's class name or name when it is a known one; otherwise "Error". Never throws. */
 export function errorKind(error: unknown): string {
   try {

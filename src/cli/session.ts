@@ -36,8 +36,9 @@ export type Work = (context: Context) => Promise<Ending>;
 /**
  * Everything from taking the lock to releasing it. All file changes go through the disk's queue. A
  * first signal closes the queue, waits for the step that is running, removes this run's temporary
- * files and releases the lock; a second one stops at once and leaves the lock. A state file that
- * could not be put back after a failed append keeps the lock whatever ends the run.
+ * files and releases the lock; a second one stops at once, leaving the lock if its removal has not
+ * started and maybe leaving it if the removal is under way. A state file that could not be put back
+ * after a failed append keeps the lock whatever ends the run.
  */
 export class Session {
   readonly #options: SessionOptions;
@@ -114,7 +115,7 @@ export class Session {
       return;
     }
     this.#signal = signal;
-    this.#say("stopping after the file step that is running (a second signal stops at once, leaving the lock)");
+    this.#say("stopping after the file step that is running (a second signal stops at once, and may leave the lock)");
     void this.#finish().then(
       () => {
         this.#stop(code);

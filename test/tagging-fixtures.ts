@@ -139,6 +139,21 @@ function isResult(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+/**
+ * An error shaped like the openai SDK's for an HTTP status: an Error whose class has the given name
+ * and that holds the status (none when status is undefined). The message is the caller's.
+ */
+export function apiError(className: string, status?: number, message = "the request was refused"): Error {
+  class ApiError extends Error {
+    constructor() {
+      super(message);
+      if (status !== undefined) Object.defineProperty(this, "status", { value: status, enumerable: true });
+    }
+  }
+  Object.defineProperty(ApiError, "name", { value: className });
+  return new ApiError();
+}
+
 export function usage(prompt = 10, completion = 3): { prompt_tokens: number; completion_tokens: number } {
   return { prompt_tokens: prompt, completion_tokens: completion };
 }
@@ -176,6 +191,7 @@ export const COUNT_KEYS: readonly (keyof Counts)[] = [
   "failed",
   "stale",
   "unrecorded",
+  "refused",
   "claimErrors",
   "inputTokens",
   "outputTokens",
@@ -200,6 +216,7 @@ export async function untilDone(
     failed: 0,
     stale: 0,
     unrecorded: 0,
+    refused: 0,
     claimErrors: 0,
     inputTokens: 0,
     outputTokens: 0,
