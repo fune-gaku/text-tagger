@@ -744,11 +744,10 @@ describe("a refused request", () => {
         expect(held).toHaveLength(2);
       });
       held[0]?.reject(apiError("AuthenticationError", 401));
-      // The rows that were waiting for room fail without a request before the other one returns.
-      await vi.waitFor(() => {
-        expect(inner.entries().filter(({ entry }) => entry.open !== undefined)).toHaveLength(6);
-      });
+      // The refusal frees a slot while the other request is still out: the rows waiting for it
+      // start there and fail without a request.
       await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(send.calls).toHaveLength(2);
       const other = held[1];
       if (other === undefined) throw new Error("the second request did not start");
       settle(other);
