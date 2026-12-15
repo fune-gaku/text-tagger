@@ -4,6 +4,7 @@
 import type { Readable } from "node:stream";
 import { openAIAgent } from "@graphai/openai_agent";
 import type { AgentFunctionInfo } from "graphai";
+import { type Refusal, REFUSAL_STATUS } from "../agents/error-kind.ts";
 import type { Definition, Settings } from "../definition.ts";
 import { needsJudging } from "../rules.ts";
 import { type Counts, preparePrompts, runTagging } from "../run.ts";
@@ -107,6 +108,7 @@ const COUNT_KEYS = [
   "failed",
   "stale",
   "unrecorded",
+  "refused",
   "claimErrors",
   "inputTokens",
   "outputTokens",
@@ -119,6 +121,7 @@ function zeroCounts(): Counts {
     failed: 0,
     stale: 0,
     unrecorded: 0,
+    refused: 0,
     claimErrors: 0,
     inputTokens: 0,
     outputTokens: 0,
@@ -129,13 +132,26 @@ function addCounts(into: Counts, from: Counts): void {
   for (const key of COUNT_KEYS) into[key] += from[key];
 }
 
+/** What to fix for each refusal: fixed texts, with no value from the settings. */
+const REFUSAL_HINTS: Readonly<Record<Refusal, string>> = {
+  AuthenticationError: "check OPENAI_API_KEY",
+  PermissionDeniedError: "check that the key's project may use the model in the settings",
+  NotFoundError: "check the model name in the settings",
+};
+
+function refusalLine(refusal: Refusal): string {
+  return `the API refused a request (${refusal}, HTTP ${String(REFUSAL_STATUS[refusal])}): ${REFUSAL_HINTS[refusal]}. Stopped sending; the judgments not made are not counted as failures`;
+}
+
+/** judged leaves out the refused: they were claimed, but not judged. */
 function countsLine(counts: Counts, exhausted: number): string {
   return [
-    `${String(counts.claimed)} judged`,
+    `${String(counts.claimed - counts.refused)} judged`,
     `${String(counts.succeeded)} succeeded`,
     `${String(counts.failed)} failed`,
     `${String(counts.stale)} stale`,
     `${String(counts.unrecorded)} unrecorded`,
+    `${String(counts.refused)} refused`,
     `${String(counts.claimErrors)} claim errors`,
     `${String(exhausted)} at the attempt limit`,
     `${String(counts.inputTokens)} input and ${String(counts.outputTokens)} output tokens`,
@@ -229,6 +245,7 @@ class TagWork {
     const totals = zeroCounts();
     const byAxis = new Map(definition.axes.map((axis) => [axis.id, zeroCounts()]));
     let problem = false;
+    let refusal: Refusal | null = null;
     for (;;) {
       if (this.#signalled()) return STOPPED;
       if (debugLogging()) {
@@ -251,6 +268,12 @@ class TagWork {
         break;
       }
       addCounts(totals, pass.totals);
+      // The pass ends with hasWork false on a refusal, so the loop stops below.
+      if (pass.refusal !== null) {
+        refusal = pass.refusal;
+        this.#say(refusalLine(refusal));
+        problem = true;
+      }
       for (const axis of pass.axes) {
         const counts = byAxis.get(axis.axis);
         if (counts !== undefined) addCounts(counts, axis);
@@ -284,6 +307,7 @@ class TagWork {
       settings,
       axes,
       totals,
+      refusal,
       versions,
       rows: rows.length,
       planned,

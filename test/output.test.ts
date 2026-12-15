@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { LastFailure, StoreRow } from "../src/cli/file-store.ts";
 import { type Records, outputRows, runRecord } from "../src/cli/output.ts";
-import type { Entry } from "../src/index.ts";
+import type { Entry, Refusal } from "../src/index.ts";
 import { TOPIC_AXIS } from "./fixtures.ts";
 import { DEFINITION, settingsWith } from "./tagging-fixtures.ts";
 
@@ -85,23 +85,54 @@ describe("outputRows", () => {
 });
 
 describe("runRecord", () => {
+  const counts = {
+    claimed: 1,
+    succeeded: 1,
+    failed: 0,
+    stale: 0,
+    unrecorded: 0,
+    refused: 0,
+    claimErrors: 0,
+    inputTokens: 5,
+    outputTokens: 2,
+  };
+
+  function record(refusal: Refusal | null, refused: number): unknown {
+    const withRefused = { ...counts, claimed: counts.claimed + refused, refused };
+    return JSON.parse(
+      runRecord({
+        version: "1.2.3",
+        definition: ONE_AXIS,
+        settings: settingsWith(),
+        axes: [{ id: "topic", key: "k-now", exhausted: 0, ...withRefused }],
+        totals: withRefused,
+        refusal,
+        versions: { graphai: "2.0.0" },
+        rows: 1,
+        planned: 1,
+        startedAt: "2026-01-01T00:00:00.000Z",
+        finishedAt: "2026-01-01T00:00:01.000Z",
+      }),
+    );
+  }
+
+  it("holds the refusal and the refused counts", () => {
+    expect(record("AuthenticationError", 2)).toMatchObject({
+      refusal: "AuthenticationError",
+      totals: { claimed: 3, refused: 2 },
+      axes: [{ id: "topic", claimed: 3, refused: 2 }],
+    });
+    expect(record(null, 0)).toMatchObject({ refusal: null, totals: { refused: 0 }, axes: [{ refused: 0 }] });
+  });
+
   it("holds the settings without the input columns, and no definition texts", () => {
-    const counts = {
-      claimed: 1,
-      succeeded: 1,
-      failed: 0,
-      stale: 0,
-      unrecorded: 0,
-      claimErrors: 0,
-      inputTokens: 5,
-      outputTokens: 2,
-    };
     const text = runRecord({
       version: "1.2.3",
       definition: ONE_AXIS,
       settings: settingsWith({ input: { id: "Secret id column", text: ["Secret text column"] } }),
       axes: [{ id: "topic", key: "k-now", exhausted: 0, ...counts }],
       totals: counts,
+      refusal: null,
       versions: { graphai: "2.0.0" },
       rows: 1,
       planned: 1,

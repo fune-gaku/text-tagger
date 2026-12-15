@@ -5,6 +5,7 @@ import { existsSync, lstatSync, readdirSync, rmSync, symlinkSync, writeFileSync 
 import { hostname } from "node:os";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stringify } from "yaml";
 import {
   answer,
   completion,
@@ -22,6 +23,8 @@ import {
   tagArgs,
   workspace,
 } from "./cli-fixtures.ts";
+import { TOPIC_AXIS } from "./fixtures.ts";
+import { DEFINITION } from "./tagging-fixtures.ts";
 
 let folder: ReturnType<typeof workspace>;
 let path: (name: string) => string;
@@ -553,7 +556,9 @@ describe("signals", () => {
     });
     const ran = await runCli(tagArgs(path), { fs, signals });
     expect(ran.code).toBe(130);
-    expect(ran.stderr).toContain("stopping after the file step that is running");
+    expect(ran.stderr).toContain(
+      "stopping after the file step that is running (a second signal stops at once, and may leave the lock)",
+    );
     expect(fs.calls.slice(signalled).filter(([call, at]) => call === "write" && at === statePath)).toEqual([]);
     expect(readEvents(statePath)).toHaveLength(1);
     expect(names()).not.toContain("out.lock");
@@ -867,6 +872,131 @@ describe("between passes and across runs", () => {
   });
 });
 
+describe("a refused request", () => {
+  const FLAGS = ["--batch", "2", "--concurrency", "1"];
+
+  function oneAxis(): void {
+    writeFileSync(path("def.yaml"), stringify({ ...DEFINITION, axes: [TOPIC_AXIS] }));
+  }
+
+  /** Each output row's cells under the columns whose names end with suffix, by id. */
+  function columns(suffix: string): Record<string, string[]> {
+    const [header = [], ...rows] = readOutput(path("out.csv"));
+    const at = header.flatMap((name, index) => (name.endsWith(suffix) ? [index] : []));
+    return Object.fromEntries(rows.map((row) => [row[0] ?? "", at.map((index) => row[index] ?? "")]));
+  }
+
+  function runRecord(): Record<string, unknown> {
+    const value: unknown = JSON.parse(readText(path("out.run.json")));
+    if (typeof value !== "object" || value === null) throw new Error("not a record");
+    return Object.fromEntries(Object.entries(value));
+  }
+
+  it.each([
+    [401, "AuthenticationError", "check OPENAI_API_KEY"],
+    [403, "PermissionDeniedError", "check that the key's project may use the model in the settings"],
+    [404, "NotFoundError", "check the model name in the settings"],
+  ])("stops at the first HTTP %i, counts no failure, and goes on once it is fixed", async (status, kind, hint) => {
+    writeFileSync(
+      path("in.csv"),
+      csvOf([["id", "review"], ...["a", "b", "c", "d", "e"].map((id) => [id, `The cake ${id}.`])]),
+    );
+    const requests = stubModel(() => failure(status));
+    const ran = await runCli(tagArgs(path, ...FLAGS));
+    expect(ran.code).toBe(1);
+    expect(ran.stderr).toContain(
+      `the API refused a request (${kind}, HTTP ${String(status)}): ${hint}. Stopped sending; the judgments not made are not counted as failures`,
+    );
+    expect(requests).toHaveLength(1);
+    expect(ran.stdout).toContain(
+      "5 rows × 3 axes: 0 judged, 0 succeeded, 0 failed, 0 stale, 0 unrecorded, 6 refused, 0 claim errors, 0 at the attempt limit",
+    );
+    expect(
+      Object.values(columns(".failure"))
+        .flat()
+        .filter((cell) => cell !== ""),
+    ).toEqual([]);
+    expect(runRecord()).toMatchObject({ refusal: kind, totals: { claimed: 6, refused: 6, failed: 0 } });
+    expect(readEvents(statePath).filter((event) => event.t === "write")).toEqual([]);
+    const fixed = stubModel();
+    const again = await runCli(tagArgs(path, ...FLAGS));
+    expect(again.code).toBe(0);
+    expect(fixed).toHaveLength(15);
+    expect(
+      Object.values(columns(".failure"))
+        .flat()
+        .filter((cell) => cell !== ""),
+    ).toEqual([]);
+    expect(runRecord()).toMatchObject({ refusal: null, totals: { claimed: 15, succeeded: 15, refused: 0 } });
+  });
+
+  it("adds up the passes before the refusal", async () => {
+    oneAxis();
+    let calls = 0;
+    const requests = stubModel((request) => {
+      calls += 1;
+      return calls <= 2 ? answer(request) : failure(401);
+    });
+    const ran = await runCli(tagArgs(path, ...FLAGS));
+    expect(ran.code).toBe(1);
+    expect(requests).toHaveLength(3);
+    expect(ran.stdout).toContain("3 rows × 1 axis: 2 judged, 2 succeeded, 0 failed, 0 stale, 0 unrecorded, 1 refused");
+    expect(runRecord()).toMatchObject({
+      refusal: "AuthenticationError",
+      totals: { claimed: 3, succeeded: 2, refused: 1 },
+    });
+  });
+
+  describe("after earlier results and failures", () => {
+    const LIMIT = ["--batch", "2", "--concurrency", "1", "--max-attempts", "2"];
+    let tags: Record<string, string[]>;
+    let state: string;
+
+    beforeEach(async () => {
+      oneAxis();
+      stubModel();
+      expect((await runCli(tagArgs(path, ...LIMIT))).code).toBe(0);
+      tags = columns("topic");
+      stubModel(() => completion("not json"));
+      expect((await runCli(tagArgs(path, ...LIMIT, "--rejudge", "all"))).code).toBe(1);
+      // r1 alone fails again: the state file keeps the rows the input does not have.
+      const threeRows = readText(path("in.csv"));
+      writeFileSync(path("in.csv"), threeRows.split("\n").slice(0, 2).join("\n") + "\n");
+      expect((await runCli(tagArgs(path, ...LIMIT))).code).toBe(1);
+      writeFileSync(path("in.csv"), threeRows);
+      state = readText(statePath);
+    });
+
+    it("keeps the results and the failures under new", async () => {
+      const requests = stubModel(() => failure(401));
+      const ran = await runCli(tagArgs(path, ...LIMIT));
+      expect(ran.code).toBe(1);
+      expect(requests).toHaveLength(1);
+      expect(ran.stdout).toContain("2 refused, 0 claim errors, 1 at the attempt limit");
+      expect(columns("topic")).toEqual(tags);
+      expect(columns(".current")).toEqual({ r1: ["yes"], r2: ["yes"], r3: ["yes"] });
+      const failures = columns(".failure");
+      expect(failures.r1?.[0]).toContain("(attempts 2 of 2)");
+      expect(failures.r2?.[0]).toContain("(attempts 1 of 2)");
+      expect(failures.r3?.[0]).toContain("(attempts 1 of 2)");
+    });
+
+    it("leaves no failure under all for the rows it claimed, and the others as they were", async () => {
+      writeFileSync(statePath, state);
+      const requests = stubModel(() => failure(401));
+      const ran = await runCli(tagArgs(path, ...LIMIT, "--rejudge", "all"));
+      expect(ran.code).toBe(1);
+      expect(requests).toHaveLength(1);
+      expect(ran.stdout).toContain("2 refused, 0 claim errors, 0 at the attempt limit");
+      expect(columns("topic")).toEqual(tags);
+      expect(columns(".current")).toEqual({ r1: ["yes"], r2: ["yes"], r3: ["yes"] });
+      const failures = columns(".failure");
+      expect([failures.r1, failures.r2]).toEqual([[""], [""]]);
+      expect(failures.r3?.[0]).toContain("(attempts 1 of 2)");
+    });
+  });
+});
+
 describe("the text stays out of what the run prints and writes", () => {
   const SECRET = "Zq7-secret-words";
 
@@ -900,6 +1030,35 @@ describe("the text stays out of what the run prints and writes", () => {
     const ran = await runCli(tagArgs(path));
     expect(ran.code).toBe(1);
     expect(everything(ran)).not.toContain(SECRET);
+  });
+
+  it("after a refused request whose message quotes the text, in the console too", async () => {
+    const spies = (["log", "info", "warn", "error", "debug", "trace"] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => undefined),
+    );
+    try {
+      stubModel(
+        () =>
+          new Response(
+            JSON.stringify({
+              error: { message: `Incorrect API key, near "${SECRET}"`, type: "invalid_request_error" },
+            }),
+            { status: 401, headers: { "content-type": "application/json" } },
+          ),
+      );
+      const ran = await runCli(tagArgs(path));
+      expect(ran.code).toBe(1);
+      expect(ran.stderr).toContain("AuthenticationError");
+      expect(everything(ran)).not.toContain(SECRET);
+      const printed = JSON.stringify(
+        spies.flatMap((spy) => spy.mock.calls),
+        (_key, value: unknown) =>
+          value instanceof Error ? `${value.name}: ${value.message} ${String(value.stack)}` : value,
+      );
+      expect(printed).not.toContain(SECRET);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
   });
 
   it("in an error about the CSV, the state file or an unexpected exception", async () => {

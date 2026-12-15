@@ -10,15 +10,21 @@ import {
   preparePrompts,
   runTagging,
   type ClaimedRow,
+  type Counts,
   type Outcome,
+  type Refusal,
+  type Settings,
   type Store,
+  type TaggingSummary,
   type WriteTarget,
 } from "../src/index.ts";
 import { TOPIC_AXIS } from "./fixtures.ts";
 import {
   COUNT_KEYS,
   DEFINITION,
+  MOOD_AXIS,
   RECORDS,
+  apiError,
   bprimeAnswer,
   memory,
   mockSend,
@@ -314,12 +320,14 @@ describe("one pass", () => {
     const send = mockSend();
     const summary = await pass(send, store, settingsWith(), { versions: { "a-package": "1.2.3" } });
     expect(summary.hasWork).toBe(false);
+    expect(summary.refusal).toBeNull();
     expect(summary.totals).toEqual({
       claimed: 9,
       succeeded: 9,
       failed: 0,
       stale: 0,
       unrecorded: 0,
+      refused: 0,
       claimErrors: 0,
       inputTokens: 90,
       outputTokens: 27,
@@ -625,6 +633,200 @@ describe("judging again", () => {
     store.nextRun();
     expect((await pass(send, store, settings, {}, ONE_AXIS)).totals.claimed).toBe(1);
     expect(store.entries()[0]?.entry).toEqual({ result: kept });
+  });
+});
+
+describe("a refused request", () => {
+  const KINDS: [Refusal, number][] = [
+    ["AuthenticationError", 401],
+    ["PermissionDeniedError", 403],
+    ["NotFoundError", 404],
+  ];
+  const TWO_AXES = { ...DEFINITION, axes: [TOPIC_AXIS, MOOD_AXIS] };
+
+  function refusing(kind: string, status: number): ReturnType<typeof mockSend> {
+    return mockSend(() => {
+      throw apiError(kind, status);
+    });
+  }
+
+  function addsUp(counts: Counts): void {
+    const { claimed, succeeded, failed, stale, unrecorded, refused } = counts;
+    expect(succeeded + failed + stale + unrecorded + refused).toBe(claimed);
+  }
+
+  it.each(KINDS)("stops at the first %s (HTTP %i) and counts no failure", async (kind, status) => {
+    const settings = settingsWith({ concurrency: 1, batch: 3 });
+    const inner = await memory(RECORDS, settings);
+    const store = recording(inner);
+    const send = refusing(kind, status);
+    const summary = await pass(send, store, settings, {}, ONE_AXIS);
+    expect(send.calls).toHaveLength(1);
+    expect(summary).toMatchObject({
+      hasWork: false,
+      refusal: kind,
+      totals: { claimed: 3, succeeded: 0, failed: 0, refused: 3 },
+      axes: [{ claimed: 3, refused: 3 }],
+    });
+    expect(store.writes).toHaveLength(0);
+    // The attempts stay open: no failure, and the next run judges the rows again.
+    for (const { entry } of inner.entries()) expect(entry).toEqual({ open: containing({ key: ANY_STRING }) });
+    inner.nextRun();
+    const after = await pass(mockSend(), store, settings, {}, ONE_AXIS);
+    expect(after).toMatchObject({ refusal: null, totals: { claimed: 3, succeeded: 3, refused: 0 } });
+  });
+
+  it("writes what came before the refusal, and sends nothing after it", async () => {
+    const settings = settingsWith({ concurrency: 1, batch: 3 });
+    const inner = await memory(RECORDS, settings);
+    const store = recording(inner);
+    let calls = 0;
+    const send = mockSend((call) => {
+      calls += 1;
+      if (calls === 1) return answer(call, bprimeAnswer(call));
+      throw apiError("AuthenticationError", 401);
+    });
+    const summary = await pass(send, store, settings, {}, ONE_AXIS);
+    expect(send.calls).toHaveLength(2);
+    expect(summary).toMatchObject({ refusal: "AuthenticationError", totals: { claimed: 3, succeeded: 1, refused: 2 } });
+    expect(store.writes.map((write) => write.outcome.kind)).toEqual(["success"]);
+  });
+
+  describe("with requests on their way", () => {
+    type Held = { resolve: (value: unknown) => void; reject: (error: unknown) => void };
+
+    it.each<[string, (held: Held) => void, Record<string, number>, string[]]>([
+      [
+        "a success",
+        (held) => {
+          held.resolve({ text: '{"tags":[]}', usage: usage() });
+        },
+        { succeeded: 1, refused: 5 },
+        ["success"],
+      ],
+      [
+        "another failure",
+        (held) => {
+          held.reject(apiError("RateLimitError", 429));
+        },
+        { failed: 1, refused: 5 },
+        ["failure"],
+      ],
+      [
+        "a 401",
+        (held) => {
+          held.reject(apiError("AuthenticationError", 401));
+        },
+        { refused: 6 },
+        [],
+      ],
+      [
+        "a 403",
+        (held) => {
+          held.reject(apiError("PermissionDeniedError", 403));
+        },
+        { refused: 6 },
+        [],
+      ],
+    ])("waits for one that returns %s, and keeps the first refusal", async (_what, settle, counts, kinds) => {
+      const settings = settingsWith({ concurrency: 2, batch: 3 });
+      const inner = await memory(RECORDS, settings);
+      const store = recording(inner);
+      const held: Held[] = [];
+      const send = mockSend(
+        () =>
+          new Promise((resolve, reject) => {
+            held.push({ resolve, reject });
+          }),
+      );
+      const running = pass(send, store, settings, {}, TWO_AXES);
+      await vi.waitFor(() => {
+        expect(held).toHaveLength(2);
+      });
+      held[0]?.reject(apiError("AuthenticationError", 401));
+      // The rows that were waiting for room fail without a request before the other one returns.
+      await vi.waitFor(() => {
+        expect(inner.entries().filter(({ entry }) => entry.open !== undefined)).toHaveLength(6);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const other = held[1];
+      if (other === undefined) throw new Error("the second request did not start");
+      settle(other);
+      const summary = await running;
+      expect(send.calls).toHaveLength(2);
+      expect(summary).toMatchObject({
+        hasWork: false,
+        refusal: "AuthenticationError",
+        totals: { claimed: 6, succeeded: 0, failed: 0, ...counts },
+      });
+      addsUp(summary.totals);
+      for (const axis of summary.axes) addsUp(axis);
+      expect(store.writes.map((write) => write.outcome.kind)).toEqual(kinds);
+    });
+  });
+
+  it("keeps the result and the failures under new", async () => {
+    const store = await memory([RECORDS[0]]);
+    let failing = false;
+    const send = mockSend((call) => (failing ? answer(call, "not json") : answer(call, bprimeAnswer(call))));
+    const run = async (settings: Settings, agent = send): Promise<TaggingSummary> => {
+      store.nextRun();
+      return pass(agent, store, settings, {}, ONE_AXIS);
+    };
+    await run(settingsWith());
+    const kept = store.entries()[0]?.entry.result;
+    failing = true;
+    await run(settingsWith({ rejudge: "all" }));
+    await run(settingsWith());
+    expect(store.entries()[0]?.entry).toEqual({ result: kept, failures: containing({ count: 2 }) });
+    const refused = await run(settingsWith(), refusing("AuthenticationError", 401));
+    expect(refused.totals).toMatchObject({ claimed: 1, refused: 1, failed: 0 });
+    expect(store.entries()[0]?.entry).toEqual({
+      result: kept,
+      failures: containing({ count: 2 }),
+      open: containing({ key: ANY_STRING }),
+    });
+  });
+
+  it("leaves no failure under all, which counted from 0 when it claimed the row", async () => {
+    const limit = settingsWith({ maxAttempts: 2 });
+    const store = await memory([RECORDS[0]], limit);
+    let failing = false;
+    const send = mockSend((call) => (failing ? answer(call, "not json") : answer(call, bprimeAnswer(call))));
+    const run = async (settings: Settings, agent = send): Promise<TaggingSummary> => {
+      store.nextRun();
+      return pass(agent, store, settings, {}, ONE_AXIS);
+    };
+    const key = (await run(limit)).axes[0]?.key ?? "";
+    const kept = store.entries()[0]?.entry.result;
+    failing = true;
+    await run(settingsWith({ maxAttempts: 2, rejudge: "all" }));
+    await run(limit);
+    expect(await store.exhausted("topic", key, 2)).toBe(1);
+    const refused = await run(settingsWith({ maxAttempts: 2, rejudge: "all" }), refusing("AuthenticationError", 401));
+    expect(refused.totals).toMatchObject({ claimed: 1, refused: 1 });
+    expect(store.entries()[0]?.entry).toEqual({ result: kept, open: containing({ key }) });
+    expect(await store.exhausted("topic", key, 2)).toBe(0);
+  });
+
+  it.each([
+    ["a RateLimitError", apiError("RateLimitError", 429), "RateLimitError"],
+    ["a BadRequestError", apiError("BadRequestError", 400), "BadRequestError"],
+    ["an AuthenticationError with no status", apiError("AuthenticationError"), "AuthenticationError"],
+    ["an AuthenticationError with another status", apiError("AuthenticationError", 403), "AuthenticationError"],
+  ])("counts %s as a failure and sends the other rows", async (_what, error, kind) => {
+    const settings = settingsWith({ concurrency: 1, batch: 3 });
+    const inner = await memory(RECORDS, settings);
+    const store = recording(inner);
+    const send = mockSend(() => {
+      throw error;
+    });
+    const summary = await pass(send, store, settings, {}, ONE_AXIS);
+    expect(send.calls).toHaveLength(3);
+    expect(summary).toMatchObject({ refusal: null, totals: { claimed: 3, failed: 3, refused: 0 } });
+    expect(store.writes.map((write) => write.outcome)).toEqual(
+      Array.from({ length: 3 }, () => containing({ kind: "failure", error: kind })),
+    );
   });
 });
 
