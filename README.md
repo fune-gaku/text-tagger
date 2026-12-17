@@ -8,7 +8,7 @@ A tool that tags texts once you write a definition file (a tagger). An LLM picks
 
 ![Eight made-up reports tagged one at a time by three viewpoints; each tag is linked by a line to the words in the text it rests on](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
 
-Eight made-up reports from a factory and a warehouse (the English sample) being tagged by three viewpoints: the work, the work environment, and gaps in the system. The answers and the time they took are those of a run with gpt-6-luna. The screen was made for this video; the tool itself is a command that writes its results to a CSV.
+Eight made-up reports from a factory and a warehouse (the English sample) being tagged by three viewpoints: the work, the work environment, and gaps in the system. The answers are those of a run with gpt-6-luna. The screen was made for this video; the tool itself is a command that writes its results to a CSV.
 
 The author has had an LLM tag safety reports to sort and organize them. This tool puts that approach into a form you use by writing a definition file.
 
