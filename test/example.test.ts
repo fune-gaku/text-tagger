@@ -42,7 +42,8 @@ function definitionOf(sample: Sample): Definition {
 
 /** The trimmed cells of the first row of a Markdown table in text whose first cell passes test. */
 function tableRow(text: string, test: (first: string) => boolean): string[] {
-  for (const line of text.split("\n")) {
+  for (const each of text.split("\n")) {
+    const line = each.trim();
     if (!line.startsWith("|")) continue;
     const cells = line
       .split("|")
@@ -145,11 +146,16 @@ describe.each(SAMPLES)("the $lang work reports sample", (sample) => {
     expect(tableRow(readme, (cell) => cell === "R01")).toEqual(first);
     for (const axis of definitionOf(sample).axes) {
       const [, tags = "", quotes = ""] = tableRow(readme, (cell) => cell.includes(`\`${axis.id}\``));
-      const names = tags.split("<br>");
+      const names = tags.split("<br>").map((name) => name.trim());
       for (const name of names) expect(axis.choices.map((choice) => choice.name)).toContain(name);
-      const lines = quotes.split("<br>");
-      expect(lines.map((line) => line.slice(0, line.indexOf(": ")))).toEqual(names);
-      for (const line of lines) expect(first?.[2]).toContain(line.slice(line.indexOf(": ") + 2));
+      // Each quote is "tag: words", the words from R01's text.
+      const lines = quotes.split("<br>").map((line) => line.trim());
+      expect(lines.map((line) => line.slice(0, line.indexOf(": ")).trim())).toEqual(names);
+      for (const line of lines) {
+        const words = line.slice(line.indexOf(": ") + 2).trim();
+        expect(words).not.toBe("");
+        expect(first?.[2]).toContain(words);
+      }
     }
   });
 
