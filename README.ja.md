@@ -36,8 +36,6 @@ npx @fune-gaku/text-tagger tag definition.yaml --settings settings.yaml --input 
 
 送る前に、送る判定の数とモデルの名前を示して確かめます（`y` で送ります）。確かめずに送るなら `--yes` を付けます。見本の設定のモデルは `gpt-6-luna` で、`--model <名前>` で別のモデルにできます。
 
-見本は動きを見るためのもので、判定の正しさを示すものではありません。
-
 ## 入力と結果
 
 見本の 1 件（`reports.csv` の R01）です。

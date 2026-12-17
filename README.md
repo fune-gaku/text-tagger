@@ -36,8 +36,6 @@ npx @fune-gaku/text-tagger tag definition.yaml --settings settings.yaml --input 
 
 Before sending, it shows how many judgments it will send and to which model, and asks (`y` sends). Add `--yes` to send without being asked. The sample's settings name the model `gpt-6-luna`; `--model <name>` picks another.
 
-The sample is there to show how the tool works, not to show that its judgments are right.
-
 ## Input and result
 
 One report of the sample (R01 in `reports.csv`):

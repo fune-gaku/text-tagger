@@ -1,6 +1,5 @@
 # The definition for the work reports sample. It tags made-up reports from a factory and a warehouse by three
 # viewpoints: the work, the work environment, and gaps in the workplace's systems.
-# It is a sample to show how the tool runs, not a claim that its tags are right.
 format: 1
 name: Work reports (sample)
 version: "1"
