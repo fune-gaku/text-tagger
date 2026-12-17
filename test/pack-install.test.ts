@@ -22,8 +22,8 @@ function pkg(): Record<string, unknown> {
   };
 }
 
-/** The lockfile, with the root named name. */
-function lock(name = "@x/pkg"): Record<string, unknown> {
+/** The lockfile, with the root named name and the entries in change put over the others. */
+function lock(name = "@x/pkg", change: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     name,
     version: "1.2.3",
@@ -36,6 +36,7 @@ function lock(name = "@x/pkg"): Record<string, unknown> {
       "node_modules/c": { version: "3.0.0", optional: true },
       "node_modules/d": { version: "4.0.0", dev: true },
       "node_modules/z": { version: "5.0.0", devOptional: true },
+      ...change,
     },
   };
 }
@@ -111,6 +112,20 @@ describe("the check of what npm installed", () => {
       expect(line, what).toContain(words);
       expect(line, what).not.toContain("\n");
     }
+  });
+
+  it("names an entry without a version, on either side, instead of comparing nothing with nothing", () => {
+    const withoutVersion = lock("@x/pkg", { "node_modules/b": {}, "node_modules/c": "3.0.0" });
+    const record = installed();
+    record.packages["node_modules/b"] = {};
+    expect(installDifferences(withoutVersion, record, packed)).toContain(
+      "no version for b in npm's record, b in the lockfile, c in the lockfile",
+    );
+    const devWithoutVersion = lock("@x/pkg", { "node_modules/d": { dev: true } });
+    expect(installDifferences(devWithoutVersion, installed(), packed)).toBeNull();
+    const installedWithoutVersion = installed();
+    installedWithoutVersion.packages["node_modules/a"] = { resolved: "a.tgz" };
+    expect(installDifferences(lock(), installedWithoutVersion, packed)).toContain("no version for a in npm's record");
   });
 
   it("says so when npm left no record of the install", () => {

@@ -80,24 +80,28 @@ export function installDifferences(lock: unknown, installed: unknown, packed: Pa
   if (!isRecord(lockPackages)) return "test:pack: package-lock.json has no packages";
   const installedPackages = isRecord(installed) ? installed.packages : undefined;
   if (!isRecord(installedPackages)) return "test:pack: npm left no record of the install";
-  const expected = new Map<string, unknown>();
+  const short = (path: string): string => path.replace(/^node_modules\//, "");
+  const unversioned: string[] = [];
+  const expected = new Map<string, string>();
   for (const [path, entry] of Object.entries(lockPackages)) {
-    if (path !== "" && isRecord(entry) && entry.dev !== true && entry.devOptional !== true) {
-      expected.set(path, entry.version);
-    }
+    if (path === "" || (isRecord(entry) && (entry.dev === true || entry.devOptional === true))) continue;
+    if (isRecord(entry) && typeof entry.version === "string") expected.set(path, entry.version);
+    else unversioned.push(`${short(path)} in the lockfile`);
   }
   expected.set(`node_modules/${packed.name}`, packed.version);
-  const actual = new Map<string, unknown>();
+  const actual = new Map<string, string>();
   for (const [path, entry] of Object.entries(installedPackages)) {
-    if (path !== "") actual.set(path, isRecord(entry) ? entry.version : undefined);
+    if (path === "") continue;
+    if (isRecord(entry) && typeof entry.version === "string") actual.set(path, entry.version);
+    else unversioned.push(`${short(path)} in npm's record`);
   }
-  const short = (path: string): string => path.replace(/^node_modules\//, "");
   const missing = [...expected.keys()].filter((path) => !actual.has(path)).map(short);
   const extra = [...actual.keys()].filter((path) => !expected.has(path)).map(short);
   const changed = [...expected]
     .filter(([path, version]) => actual.has(path) && actual.get(path) !== version)
-    .map(([path, version]) => `${short(path)} (${String(actual.get(path))}, not ${String(version)})`);
+    .map(([path, version]) => `${short(path)} (${String(actual.get(path))}, not ${version})`);
   const parts = [
+    unversioned.length > 0 ? `no version for ${unversioned.sort().join(", ")}` : "",
     missing.length > 0 ? `missing ${missing.sort().join(", ")}` : "",
     extra.length > 0 ? `not in the lockfile ${extra.sort().join(", ")}` : "",
     changed.length > 0 ? `another version of ${changed.sort().join(", ")}` : "",
