@@ -35,7 +35,7 @@ npm run verify
 
 ## 依存の更新
 
-CI の Actions は、Dependabot が毎週月曜に 1 本の PR にまとめて新しい版に上げます（`.github/dependabot.yml`。公開から 3 日たった版だけ）。npm の依存は、脆弱性が見つかったときに Dependabot のセキュリティ更新が PR を作ります。それ以外の npm の依存は手で上げ、`npm run verify` で確かめます。
+CI の Actions は、Dependabot が毎週月曜に、新しい版へ上げる PR を 1 本にまとめて作ります（`.github/dependabot.yml`）。提案するのは公開から 3 日たった版だけです。ただし、`@v7` のようなメジャーの版のタグが指す中身は、PR を待たずに新しいリリースへ動きます。npm の依存は、脆弱性が見つかったときに Dependabot のセキュリティ更新が PR を作ります。それ以外の npm の依存は手で上げ、`npm run verify` で確かめます。
 
 Dependabot の PR も、CI の通過、最後のコミットでのレビューの LGTM（Claude Code か Codex のどちらか 1 つ。プランは作りません）、利用者の承認でマージします。手元で依存を入れる（`npm ci` も `npm install` も）前に、`package-lock.json` の差分を見ます。install のスクリプトを持つ項目（`hasInstallScript`）の行が差分にあれば（加わった、または版や `dev`・`devOptional`・`optional` の印が変わった）、その PR はマージせず、手元で依存も入れず、どう直すかを利用者が決めます。Actions の PR は、メジャーが変わったら変更点を読みます。
 
