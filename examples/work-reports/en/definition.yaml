@@ -1,0 +1,76 @@
+# The definition for the work reports sample. It tags made-up reports from a factory and a warehouse by three
+# viewpoints: the work, the work environment, and gaps in the workplace's systems.
+format: 1
+name: Work reports (sample)
+version: "1"
+axes:
+  - id: work
+    label: Work
+    description: >-
+      The work being done when it happened. Choose from the actions written in "report", not from the name in
+      "place" alone. Do not fill in work that is not written, from the situation.
+    choices:
+      - name: Carrying
+        description: Moving things with a forklift, a cart or the like.
+      - name: Loading and unloading
+        description: Loading goods onto a truck or the like, or unloading them.
+      - name: Assembly
+        description: Fitting parts to put a product together.
+      - name: Machining
+        description: Grinding, cutting, bending or otherwise working material with a machine or a tool.
+      - name: Goods inspection
+        description: Checking goods for their count, their item numbers and any damage.
+      - name: Equipment check
+        description: Checking equipment or machines for faults.
+      - name: Cleaning
+        description: Cleaning floors or equipment.
+      - name: Painting
+        description: Putting paint on, or spraying it.
+      - name: Labeling
+        description: Putting labels on goods or boxes.
+  - id: environment
+    label: Work environment
+    description: >-
+      The conditions where it happened. Choose from what is written in "place" and "report". A condition plain from
+      the name of the place may be chosen.
+    choices:
+      - name: Dark
+        description: Not enough light, so the work at hand or the surroundings are hard to see.
+      - name: Cramped
+        description: The aisle or the work area is narrow, so it is hard to move oneself or things.
+      - name: Blocked view
+        description: Things or corners hide what is ahead or around.
+      - name: Slippery floor
+        description: The floor is wet, frozen, oily or the like, and slippery.
+      - name: Slope or step
+        description: The floor or the aisle slopes, or has a step.
+      - name: Poor ventilation
+        description: The air is not changed, and smells or gases build up.
+      - name: Hot or cold
+        description: Hot or cold enough to affect the work or the body.
+      - name: Clutter
+        description: Things are left lying in the aisle or the work area.
+      - name: Loud noise
+        description: The noise is loud, so voices or signals are hard to hear.
+      - name: People and vehicles
+        description: Forklifts, trucks or other vehicles pass where people walk.
+  - id: system_gap
+    label: Gaps in the system
+    description: >-
+      A gap in the workplace's systems behind what happened. Choose from the facts written in the text, and do not
+      guess at gaps that are not written.
+    choices:
+      - name: Signs and signals
+        description: >-
+          Signs or alarms that warn of danger, mirrors that show places out of sight, or the signals for a task are
+          missing, not working, or differ from person to person.
+      - name: Work procedures
+        description: >-
+          The procedures or rules for a task are missing, out of date, or do not fit the site. Rules for signals go
+          under "Signs and signals".
+      - name: Training
+        description: The way to do the task was not taught, or someone new to it is made to work alone.
+      - name: Equipment upkeep
+        description: A fault found in a check or the like is not fixed, or no one is assigned to fix it.
+      - name: Working hours
+        description: The hours are too much, with overtime or night shifts going on.

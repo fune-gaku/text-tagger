@@ -6,55 +6,59 @@
 
 A tool that tags texts once you write a definition file (a tagger). An LLM picks from the definition's choices. No model training needed.
 
-The words behind each tag (quotes from the text) come with method B'. With the default method, A, or with `evidence: none`, the output has no quotes column ([Definitions and settings](docs/definition.md)).
+![Eight made-up reports tagged one at a time by three viewpoints; each tag is linked by a line to the words in the text it rests on](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
+
+Eight made-up reports from a factory and a warehouse (the English sample) being tagged by three viewpoints: the work, the work environment, and gaps in the system. The answers are those of a run with gpt-6-luna. The screen was made for this video; the tool itself is a command that writes its results to a CSV.
 
 The author has had an LLM tag safety reports to sort and organize them. This tool puts that approach into a form you use by writing a definition file.
 
 ## What it suits, and what it does not
 
-It suits a place that has a classification (aspects, each with its choices) and a pile of texts to read through it. It tags texts that come one at a time, such as reports, inquiries or the free-text answers of a survey, with choices from a fixed list.
+It suits a place that has a classification (viewpoints, each with its choices) and a pile of texts to read through it. It tags texts that come one at a time, such as reports, inquiries or the free-text answers of a survey, with choices from a fixed list.
 
-It only picks from the choices: it does not score or summarize. Each text is sent whole, in one request for each axis, so a document too long for one request is out of its reach.
+It only picks from the choices: it does not score or summarize. Each text is sent whole, in one request for each viewpoint, so a document too long for one request is out of its reach.
 
-## Try it (the 4M sample)
+## Try it (the work reports sample)
 
-`examples/4m/` holds 20 made-up reports from workplaces on land (19 near misses, and one check that found nothing), and a definition that picks the factors behind each from the 4M (Man, Machine, Media, Management).
+It is not on npm yet. Until it is, the `npx` and `npm install -g` on this page do not work.
+
+`examples/work-reports/` holds 8 made-up reports from a factory and a warehouse, and a definition that picks from three viewpoints: the work, the work environment, and gaps in the system. It comes in Japanese (`ja/`) and in English (`en/`), with the same content.
 
 You need Node 22.13 or later and an OpenAI API key (the environment variable `OPENAI_API_KEY`).
 
+`tag` sends each row's text to OpenAI's API (OpenAI is the only one it sends to for now). It makes one judgment for each row on each viewpoint, 24 for the sample; a request that fails is sent again, so there may be more requests than that. The cost goes to the API key. To tag without an API key, see "Tagging with an agent" below (the agent's model then reads the texts).
+
 ```sh
 git clone https://github.com/fune-gaku/text-tagger.git
-cd text-tagger/examples/4m
+cd text-tagger/examples/work-reports/en
 npx @fune-gaku/text-tagger tag definition.yaml --settings settings.yaml --input reports.csv --out result.csv
 ```
 
-Before sending, it shows how many judgments it will send and to which model, and asks (`y` sends). Add `--yes` to send without being asked. The sample's settings name the model `gpt-6-luna`; `--model <name>` picks another (on the first run too).
+Before sending, it shows how many judgments it will send and to which model, and asks (`y` sends). Add `--yes` to send without being asked. The sample's settings name the model `gpt-6-luna`; `--model <name>` picks another.
 
-To tag a `result.csv` again with another model, add `--rejudge all` or use another `--out`: by default (`rejudge: new`), changing the model does not make every row that already has a success for the same text be judged again (the rules are in [Usage](docs/usage.md#going-on-from-where-a-run-stopped)).
+## Input and result
 
-The sample is there to show how the tool works, not to show that its 4M judgments are right.
+One report of the sample (R01 in `reports.csv`):
 
-## Reading the result
+| id  | place           | report                                                                                                                                                                                               |
+| --- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R01 | Warehouse aisle | While carrying a load on a forklift, I was late to notice a person walking out from behind a shelf, and stopped suddenly. There was no mirror at the corner of the aisle, and I could not see ahead. |
 
-`result.csv` has a header row; after the id column come these columns for each axis (the sample has one axis, `factor_4m`):
+In `result.csv`, R01 got these tags and quotes on each viewpoint (one run with gpt-6-luna; another run may differ):
 
-| Column           | What it holds                                                                                                                                                                                                                                                         |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<axis>`         | The tags, one per line                                                                                                                                                                                                                                                |
-| `<axis>.quotes`  | The quote behind each tag (method B' only). With `evidence: position`, its place in the text sent (`Man [12,20]`); with `evidence: text`, the quoted words (`Man: 急ぎの注文が重なり`)                                                                                |
-| `<axis>.key`     | The key of the judgment that gave the result, made from the agent, the model, the system text sent (the axis's label and description, and its choices), the user template, the answer's shape and the method. The row's text is not in the key but in the fingerprint |
-| `<axis>.current` | `yes` if the result is for the current key and text, otherwise `no`; empty when there is no result                                                                                                                                                                    |
-| `<axis>.failure` | When a judgment failed with the current key and text: the last failure's kinds and the attempts (`choice (attempts 1 of 3)`, for example)                                                                                                                             |
+| Viewpoint                         | Tags (the `<axis>` column)          | Quotes (the `<axis>.quotes` column)                                                    |
+| --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------- |
+| Work (`work`)                     | Carrying                            | Carrying: carrying a load on a forklift                                                |
+| Work environment (`environment`)  | Blocked view<br>People and vehicles | Blocked view: walking out from behind a shelf<br>People and vehicles: a person walking |
+| Gaps in the system (`system_gap`) | Signs and signals                   | Signs and signals: There was no mirror at the corner of the aisle                      |
 
-Only method B' returns quotes; the default method, A, does not. To get quotes after tagging with A, switch to B' and add `--rejudge all`, or use another `--out`. How places are counted, and how each column is decided, is in [Usage](docs/usage.md).
+Several tags go on separate lines in the cell. Each viewpoint also has `.key`, `.current` and `.failure` columns ([Usage](docs/usage.md#the-output-csv)). The output is UTF-8 with a byte order mark, and opens in a spreadsheet.
 
-The output is UTF-8 with a byte order mark, and opens in a spreadsheet. A cell that starts with a character a spreadsheet reads as a formula (`=`, `+`, `-`, `@` and others) gets a leading `'`, ids included. To match such ids by machine, use the state file.
-
-Beside the output come `result.state.jsonl` (the state file) and `result.run.json` (the run record). The state file keeps each judgment's result; run the same command again and it reads the results in the state file and sends only the rows that need judging. Which rows those are (including when a failed or unfinished judgment is tried again, and the limit on failures) is in [Usage](docs/usage.md#going-on-from-where-a-run-stopped). The run record keeps the definition's name and version, the settings (not the id and text columns' names, nor the input's encoding), the counts and the tokens; it keeps no text.
+Beside the output come `result.state.jsonl` (the state file) and `result.run.json` (the run record). Run the same command again and it sends only the rows that need judging. Which rows those are (tagging again with another model included) is in [Usage](docs/usage.md#going-on-from-where-a-run-stopped). The run record keeps no text.
 
 ## Writing your own definition
 
-A definition file lists the axes and their choices. The axis's label and description and the choices' names and descriptions are what the model judges by.
+A definition file lists the viewpoints (axes) and their choices. The axis's label and description and the choices' names and descriptions are what the model judges by.
 
 ```yaml
 format: 1
@@ -80,7 +84,9 @@ input:
   text: [review]
 ```
 
-`npx @fune-gaku/text-tagger validate <definition> --settings <settings>` checks them. How to write them, every setting and the methods are in [Definitions and settings](docs/definition.md).
+`npx @fune-gaku/text-tagger validate <definition> --settings <settings>` checks them.
+
+There are two methods. The default, A, writes its reasons and then picks choices, and returns no quotes. B' (`method: bprime`) returns a quote from the text for each tag it picks, and checks that the quote is in the text. The sample runs B', with `evidence: text` to put the quoted words in the output. How to write a definition, every setting and how the methods differ are in [Definitions and settings](docs/definition.md).
 
 ## Tagging with an agent (no API key)
 
@@ -94,10 +100,6 @@ ls "$(npm root -g)/@fune-gaku/text-tagger/skills"
 Copy the two folders there into `~/.claude/skills/` (Claude Code) or `~/.agents/skills/` (Codex); from a clone of the repository, its `skills/` folder works too. The steps are for a POSIX shell (`sh`, `bash`, `zsh`).
 
 **Use it only for texts that you or your organization wrote, and trust.** The agent reads each text in its conversation, so it may follow instructions written in a text, and this tool cannot limit the agent's tools. Using an agent on other texts would need a place with its tools, files, environment variables and network limited, and a new context for each text; the skill does not work that way. For other texts, use `tag`, which sends through the API to a model with no tools.
-
-## Are the tags right?
-
-This tool does not promise that its judgments are right. Its accuracy has not been measured in any field yet, safety reports included. Before relying on it, have people tag some of your texts, and compare.
 
 ## Similar tools
 

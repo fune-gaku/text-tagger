@@ -47,7 +47,7 @@ Any other key stops. So do:
 
 ## Writing one well
 
-- In each choice's description, say what it covers and what it does not. Where it is easy to hesitate, say which side a case falls on (in the 4M sample: a set procedure not followed is Man; no procedure, or an old one, is Management)
+- In each choice's description, say what it covers and what it does not. Where it is easy to hesitate, say which side a case falls on (in the work reports sample: rules for signals that are missing or differ from person to person go under "Signs and signals", not "Work procedures")
 - When two choices tend to fit the same text, say in their descriptions how they differ: the model picks by the axis's label and description and the choices' names and descriptions
 - In the axis's description, say how many may be picked, and what to do when none applies (pick none)
 - To try it, `text-tagger prompt` shows what would be sent and `text-tagger check` checks an answer (neither sends anything)

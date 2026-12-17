@@ -1,0 +1,13 @@
+# Settings for the work reports sample. Each value can be overridden by its flag (--model, --max-attempts and so on).
+model: gpt-6-luna
+# Answer with a quote from the text for each tag chosen. The result CSV shows the quoted text.
+method: bprime
+evidence: text
+input:
+  id: id
+  text: [place, report]
+# Left out, these are the values:
+# rejudge: new        # A pair that failed, or was left open by a run that stopped, is judged again unless its failures reached maxAttempts; a pair with a success for the same text is not (all judges every pair again)
+# batch: 20           # How many rows each axis takes in one batch
+# maxAttempts: 3      # The most failures a pair may have with the same key and text; a pair that reached it is not tried (with rejudge: all, counted afresh each run)
+# concurrency: 4      # How many requests are sent at once
