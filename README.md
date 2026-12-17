@@ -101,10 +101,6 @@ Copy the two folders there into `~/.claude/skills/` (Claude Code) or `~/.agents/
 
 **Use it only for texts that you or your organization wrote, and trust.** The agent reads each text in its conversation, so it may follow instructions written in a text, and this tool cannot limit the agent's tools. Using an agent on other texts would need a place with its tools, files, environment variables and network limited, and a new context for each text; the skill does not work that way. For other texts, use `tag`, which sends through the API to a model with no tools.
 
-## Are the tags right?
-
-This tool does not promise that its judgments are right. Its accuracy has not been measured in any field yet, safety reports included. Before relying on it, have people tag some of your texts, and compare.
-
 ## Similar tools
 
 - [LangExtract](https://github.com/google/langextract) (Python): extracts structured information from texts from instructions and a few examples, and maps each extraction to its place in the text.
