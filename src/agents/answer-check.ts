@@ -2,14 +2,42 @@ import { Ajv } from "ajv";
 import type { AgentFunction, AgentFunctionInfo } from "graphai";
 import { AUTHOR, LICENSE, REPOSITORY, countKinds, isRecord, type Violation } from "./guards.ts";
 
-const CODE_BLOCK = /```[A-Za-z]*[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```/;
+function isAsciiLetter(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
+/**
+ * What /```[A-Za-z]*[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```/ captures, found in time linear in the text's
+ * length: the regular expression looked for a closing fence from each opening and took time that
+ * grew with the square of the length when openings did not close. An opening is ```, then ASCII
+ * letters, then spaces or tabs, then an optional \r and \n, anywhere in a line. The block ends at
+ * the first \n (a \r before it is not part of the block) followed by spaces or tabs and ```. When an
+ * opening has no closing after it, no later opening has one either.
+ */
+export function firstFencedBlock(text: string): string | undefined {
+  for (let open = text.indexOf("```"); open !== -1; open = text.indexOf("```", open + 1)) {
+    let i = open + 3;
+    while (isAsciiLetter(text.charCodeAt(i))) i++;
+    while (text[i] === " " || text[i] === "\t") i++;
+    if (text[i] === "\r") i++;
+    if (text[i] !== "\n") continue;
+    const start = i + 1;
+    for (let nl = text.indexOf("\n", start); nl !== -1; nl = text.indexOf("\n", nl + 1)) {
+      let j = nl + 1;
+      while (text[j] === " " || text[j] === "\t") j++;
+      if (text.startsWith("```", j)) return text.slice(start, nl > start && text[nl - 1] === "\r" ? nl - 1 : nl);
+    }
+    return undefined;
+  }
+  return undefined;
+}
 
 /** The answer as JSON: the whole text, or else the first fenced code block. Never throws. */
 export function readAnswer(text: string): { ok: true; value: unknown } | { ok: false } {
   const whole = tryParse(text.trim());
   if (whole.ok) return whole;
-  const block = CODE_BLOCK.exec(text);
-  if (block?.[1] !== undefined) return tryParse(block[1].trim());
+  const block = firstFencedBlock(text);
+  if (block !== undefined) return tryParse(block.trim());
   return { ok: false };
 }
 

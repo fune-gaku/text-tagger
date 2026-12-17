@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { defaultTestContext, type AgentFunctionInfo } from "graphai";
 import { describe, expect, it } from "vitest";
-import { checkAnswerSchema } from "../src/agents/answer-check.ts";
+import { checkAnswerSchema, firstFencedBlock, readAnswer } from "../src/agents/answer-check.ts";
+import { MOST_ANSWER_BYTES } from "../src/cli/answer.ts";
 import { isRecord } from "../src/agents/guards.ts";
 import { countViolations } from "../src/agents/count.ts";
 import { render } from "../src/agents/render.ts";
@@ -136,6 +137,116 @@ describe("answerCheckAgent", () => {
       data: null,
       violations: [{ kind: "parse", count: 1 }],
     });
+  });
+});
+
+describe("firstFencedBlock", () => {
+  // The expression the scan replaced, kept here only to compare with: it takes time that grows with
+  // the square of the text's length, and the scan must find the same block in every text.
+  const OLD_CODE_BLOCK = /```[A-Za-z]*[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```/;
+  const SHORT = ["```", "`", "a", "1", " ", "\t", "\r", "\n", "x"];
+  const WIDE = [...SHORT, "A", "Z", "é", " ", "\f", "\v", " "];
+
+  /** The texts the scan reads differently from the expression (the first five), and how many matched. */
+  function compare(texts: Iterable<string>): { differences: string[]; matched: number; count: number } {
+    const differences: string[] = [];
+    let matched = 0;
+    let count = 0;
+    for (const text of texts) {
+      count++;
+      const expected = OLD_CODE_BLOCK.exec(text)?.[1];
+      if (expected !== undefined) matched++;
+      if (firstFencedBlock(text) !== expected && differences.length < 5) differences.push(JSON.stringify(text));
+    }
+    return { differences, matched, count };
+  }
+
+  function* everyString(tokens: string[], most: number, prefix = ""): Generator<string> {
+    yield prefix;
+    if (most === 0) return;
+    for (const token of tokens) yield* everyString(tokens, most - 1, prefix + token);
+  }
+
+  /** Strings of 6 to 16 tokens, from a fixed seed (a 32-bit multiply keeps every draw exact). */
+  function* randomStrings(tokens: string[], count: number): Generator<string> {
+    let seed = 12345;
+    const below = (limit: number): number => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return Math.floor((seed / 2 ** 32) * limit);
+    };
+    for (let made = 0; made < count; made++) {
+      let text = "";
+      const length = 6 + below(11);
+      for (let at = 0; at < length; at++) text += tokens[below(tokens.length)] ?? "";
+      yield text;
+    }
+  }
+
+  // A block in parts: what comes before the opening ```, then the opening's letters, spaces or tabs,
+  // \r and line break, the content, the closing's \r, line break, spaces or tabs and backticks, and
+  // what comes after. Each part has its usual forms and edge forms; some edge forms still make a
+  // block, others break it.
+  const PARTS: { usual: string[]; edge: string[] }[] = [
+    { usual: [""], edge: ["x", "`", "```1\n"] },
+    { usual: ["", "json"], edge: ["JSON", "Zz", "é", "js1", "a "] },
+    { usual: ["", " "], edge: ["\t ", " ", "\f"] },
+    { usual: [""], edge: ["\r", "\r\r"] },
+    { usual: ["\n"], edge: [" ", "\r"] },
+    { usual: ["{}", "a\nb", ""], edge: ["```", "\n```x", "\r\n", " ```"] },
+    { usual: [""], edge: ["\r"] },
+    { usual: ["\n"], edge: ["", "\r", " "] },
+    { usual: ["", "  "], edge: ["\t", " ", "\v"] },
+    { usual: ["```"], edge: ["``", "````"] },
+    { usual: ["", "\n"], edge: ["x", "\n```\n{}\n```"] },
+  ];
+
+  /** Every block with its parts in their usual forms, and every one with one part in an edge form. */
+  function* blockStrings(): Generator<string> {
+    for (let edgeAt = -1; edgeAt < PARTS.length; edgeAt++) {
+      let texts = [""];
+      PARTS.forEach((part, at) => {
+        const forms = at === edgeAt ? part.edge : part.usual;
+        texts = texts.flatMap((text) => forms.map((form) => text + (at === 1 ? "```" : "") + form));
+      });
+      yield* texts;
+    }
+  }
+
+  it("finds the same block as the expression it replaced, in every string of up to 5 tokens", () => {
+    const result = compare(everyString(SHORT, 5));
+    expect(result.differences).toEqual([]);
+    expect(result.matched).toBeGreaterThan(0);
+  });
+
+  it("finds the same block in random strings with capitals, letters outside ASCII and other spaces", () => {
+    const texts = [...randomStrings(WIDE, 20000)];
+    expect(new Set(texts).size).toBe(20000);
+    expect(compare(texts).differences).toEqual([]);
+  });
+
+  it("finds the same block in every block with at most one part in an edge form", () => {
+    const texts = [...blockStrings()];
+    const result = compare(texts);
+    expect(result.differences).toEqual([]);
+    expect(new Set(texts).size).toBeGreaterThan(1000);
+    expect(result.matched).toBeGreaterThan(400);
+    expect(result.count - result.matched).toBeGreaterThan(400);
+  });
+
+  it("reads an answer of up to MOST_ANSWER_BYTES in time that grows with its length, whatever its shape", () => {
+    // Smaller lengths first, so that a scan that grows with the square of the length fails at one of
+    // them in seconds, rather than taking minutes at the largest.
+    for (const size of [2 ** 16, 2 ** 18, MOST_ANSWER_BYTES]) {
+      const fill = (unit: string, head = "", tail = ""): string =>
+        head + unit.repeat(Math.floor((size - head.length - tail.length) / unit.length)) + tail;
+      const shapes = [fill("```\nx"), fill("`"), fill("```" + "a".repeat(100)), fill("x\n ", "```\n", "\n```")];
+      for (const text of shapes) {
+        expect(text.length).toBeLessThanOrEqual(size);
+        const started = performance.now();
+        readAnswer(text);
+        expect(performance.now() - started).toBeLessThan(5000);
+      }
+    }
   });
 });
 
