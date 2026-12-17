@@ -21,7 +21,7 @@ the package are not public yet: going public and publishing to npm come next.
 
 - `npm run verify`: format check, lint, type check, Vitest (`test/`), then a build and `node --test`
   (`test-node/`) on the built package, and `npm run test:pack`: the packed package installed into an
-  empty folder and run with Node and Deno, and its `text-tagger` command and the 4M sample with Node
+  empty folder with the versions in `package-lock.json`, from npm's cache alone, and run with Node and Deno, and its `text-tagger` command and the 4M sample with Node
   (Deno 2.9 or later is needed).
 - `npm run embed` after editing `src/graphs/*.yaml`: the main entry carries the graphs as strings
   (`src/graphs/generated.ts`), and verify fails while the two differ. Raise `checkVersion` in
