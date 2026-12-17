@@ -100,8 +100,8 @@ Give the answer with `--answer <file>`, or on standard input with `--answer -`. 
 The text sent is the text columns, in the order of `input.text`, each as a line "name: value", joined with line breaks. Line breaks in a value become LF, a byte order mark is dropped, and a column whose value is only white space is left out. One row of the sample:
 
 ```text
-場所: 倉庫の通路
-内容: フォークリフトで荷を運んでいたとき、…
+place: Warehouse aisle
+report: While carrying a load on a forklift, …
 ```
 
 A change to a row's text (or its split into columns) changes its fingerprint; which rows are judged again turns on the fingerprint and the key (see [Going on from where a run stopped](#going-on-from-where-a-run-stopped)). Line breaks changed from CRLF to LF alone, or a byte order mark added or removed alone, do not change the fingerprint.
@@ -133,11 +133,11 @@ Two examples of these rules:
 
 `<axis>.quotes` has one line for each quote of a tag. Only method B' returns quotes, so with the default method, A, the column is not there.
 
-| `evidence`                   | Form               | Example                   |
-| ---------------------------- | ------------------ | ------------------------- |
-| `position` (default with B') | `name [start,end]` | `Man [12,20]`             |
-| `text`                       | `name: quote`      | `Man: 急ぎの注文が重なり` |
-| `none` (default with A)      | No column          |                           |
+| `evidence`                   | Form               | Example                                   |
+| ---------------------------- | ------------------ | ----------------------------------------- |
+| `position` (default with B') | `name [start,end]` | `Carrying [37,66]`                        |
+| `text`                       | `name: quote`      | `Carrying: carrying a load on a forklift` |
+| `none` (default with A)      | No column          |                                           |
 
 A position is a place in the text sent: start is in it, end is not. It counts as JavaScript counts places in a string (UTF-16 units). `prompt`'s `user` is the text sent with `Text:` and a line break before it, so the count starts right after them. The `text` form holds the words cut from the text at that place (not the quote as the model wrote it; how quotes are matched is in [The methods](definition.md#the-methods)).
 
