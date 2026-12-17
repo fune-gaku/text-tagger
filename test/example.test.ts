@@ -3,8 +3,9 @@
 // replaced (the real openAIAgent and openai SDK send), with method bprime and evidence text: it writes
 // each axis's tags and their quotes; a second run sends nothing. The two samples match each other in
 // their ids, axes, number of choices and settings. Each README's R01 example (its input, and the tags
-// and quotes a real run gave) agrees with its sample. The README's GIF shows the English sample (its
-// reports and the number of choices): after changing the samples, record the GIF again.
+// and quotes a real run gave) agrees with its sample. Each README's GIF shows its sample (docs/demo.gif
+// the English one, docs/demo.ja.gif the Japanese one: their reports and the number of choices): after
+// changing a sample, record its GIF again.
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
