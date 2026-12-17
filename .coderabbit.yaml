@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews pull requests next to the cross-review in AGENTS.md; it does not replace it.
+language: en-US
+reviews:
+  # Leave the pull request's description as its author wrote it.
+  high_level_summary: false
+  # Written by `npm run embed` from src/graphs/*.yaml, which are reviewed instead; left out of the review.
+  path_filters:
+    - "!src/graphs/generated.ts"
+  # CodeRabbit does not push commits or open pull requests: commits on a pull request's branch go
+  # through the hooks on the committer's machine.
+  finishing_touches:
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+    unit_tests:
+      enabled: false
+chat:
+  # The repository is public: answer comments from members of the organization only (pull requests
+  # from others are still reviewed).
+  allow_non_org_members: false

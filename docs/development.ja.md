@@ -59,3 +59,7 @@ node scripts/agent-review.ts run     --repo . --materials <資料> --baseline <�
 ```
 
 レビューの最後の行が判定です（`CODEX VERDICT: LGTM` など。計画は `CODEX PLAN VERDICT: APPROVE`）。指摘を直したら、新しい SHA でやり直します。
+
+PR には CodeRabbit もレビューを書きます（`.coderabbit.yaml`。英語）。付いた指摘は、マージの前に、別のツールのレビューの指摘と同じく採否を決め、直さないものには理由を返信します。CodeRabbit のレビューはマージの条件ではなく（無料の範囲には 1 時間あたりの上限があり、付かないことがあります）、別のツールのレビューの代わりにもなりません。レビューが始まらないときは、PR に `@coderabbitai review` と書きます。
+
+CodeRabbit はコミットを積みません。PR の本文と題は、本文に `@coderabbitai summary`、題に `@coderabbitai` と書いたときだけ書き換えます。組織の外の人の issue やレビューのコメントには応えません（外の人の PR もレビューはします）。設定は main の `.coderabbit.yaml` だけが効き、PR の中で変えてもマージするまで効きません。

@@ -57,6 +57,9 @@ The repository is public; the package is not on npm yet: publishing to npm comes
 2. Implement on a branch; run `npm run verify`.
 3. Open a pull request; run the cross-review on it until the reviewer's verdict is LGTM on the
    final commit, and CI passes.
+   CodeRabbit also reviews pull requests (`.coderabbit.yaml`). Decide on each of its comments before
+   the merge, as on the cross-review's findings, and reply with the reason for those not fixed. Its
+   review is not a condition of the merge, and it does not replace the cross-review.
 4. The user approves the merge. Merge with a merge commit.
 
 Dependabot's pull requests have no plan; the rest of these steps and the checks in
