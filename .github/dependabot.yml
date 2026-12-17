@@ -1,0 +1,22 @@
+version: 2
+updates:
+  # GitHub Actions only. npm dependencies get Dependabot's security updates (a repository setting)
+  # and are otherwise raised by hand.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Tokyo"
+    # Only versions published at least 3 days ago, as .npmrc's min-release-age asks of npm.
+    cooldown:
+      default-days: 3
+    # One pull request for all the actions.
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore"
+      include: "scope"

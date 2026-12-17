@@ -14,8 +14,8 @@ graphs, `runTagging` (one pass from code: each axis, one batch of rows from a st
 out, with a state file beside the output); `prompt` and `check` (one row on one axis, nothing kept);
 and `next` and `submit` (an agent answers one judgment at a time, through the same state file and lock
 as `tag`). The skills in `skills/` (`text-tagger-define` and `text-tagger-tag`) ship in the package.
-`examples/4m/` is a made-up sample that the README runs; it is not in the package. The repository and
-the package are not public yet: going public and publishing to npm come next.
+`examples/4m/` is a made-up sample that the README runs; it is not in the package.
+The repository is public; the package is not on npm yet: publishing to npm comes next.
 
 ## Run after a change
 
@@ -58,6 +58,9 @@ the package are not public yet: going public and publishing to npm come next.
 3. Open a pull request; run the cross-review on it until the reviewer's verdict is LGTM on the
    final commit, and CI passes.
 4. The user approves the merge. Merge with a merge commit.
+
+Dependabot's pull requests have no plan; the rest of these steps and the checks in
+docs/development.md, "Dependency updates", apply to them.
 
 Pushing, creating repositories, changing GitHub settings and publishing to npm are outward-facing:
 do them only when the user asks.

@@ -13,6 +13,8 @@
 
 ## Getting started
 
+To try a pull request that raises dependencies (one from Dependabot, for example), do the checks in "Dependency updates" before `npm install`.
+
 ```sh
 npm install
 ```
@@ -30,6 +32,12 @@ It checks formatting, lint, types and Vitest (`test/`), then builds and checks t
 The 4M sample (`examples/4m/`) is not in the package: as the README says, it is taken from the repository. `test/example.test.ts` (with the CLI from source) and `test-pack/example-smoke.mjs` (with the installed package) check that the sample's definition, settings and reports run as they are. After changing the sample, run both with `npm run verify`.
 
 After editing a YAML file in `src/graphs/`, rewrite `src/graphs/generated.ts` with `npm run embed`. The main entry reads no files, so it carries the graphs as strings. A test in `npm run verify` catches a missed rewrite. When you change how answers are checked or how quotes are matched, raise `checkVersion` (the version value in `check.yaml`).
+
+## Dependency updates
+
+Dependabot raises the CI's actions to new versions every Monday, in one pull request (`.github/dependabot.yml`; only versions published at least 3 days ago). For npm dependencies, Dependabot's security updates open a pull request when a vulnerability is found. Other npm dependencies are raised by hand and checked with `npm run verify`.
+
+A pull request from Dependabot, too, is merged when CI passes, a review gives LGTM on its last commit (from one of Claude Code or Codex; no plan is written) and the user approves. Before installing dependencies locally (with `npm ci` or `npm install`), read the diff of `package-lock.json`. If the diff has a line of an entry with an install script (`hasInstallScript`), because the entry was added or its version or its `dev`, `devOptional` or `optional` mark changed, do not merge the pull request and do not install its dependencies locally; the user decides how to fix it. In a pull request for the actions, read what changed when a major version changes.
 
 ## The text and logs
 
