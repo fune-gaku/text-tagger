@@ -149,10 +149,13 @@ describe.each(SAMPLES)("the $lang work reports sample", (sample) => {
       const names = tags.split("<br>").map((name) => name.trim());
       for (const name of names) expect(axis.choices.map((choice) => choice.name)).toContain(name);
       // Each quote is "tag: words", the words from R01's text.
-      const lines = quotes.split("<br>").map((line) => line.trim());
-      expect(lines.map((line) => line.slice(0, line.indexOf(": ")).trim())).toEqual(names);
-      for (const line of lines) {
-        const words = line.slice(line.indexOf(": ") + 2).trim();
+      const quoted = quotes.split("<br>").map((line) => {
+        const at = line.indexOf(": ");
+        expect(at, line).toBeGreaterThan(0);
+        return { name: line.slice(0, at).trim(), words: line.slice(at + 2).trim() };
+      });
+      expect(quoted.map((quote) => quote.name)).toEqual(names);
+      for (const { words } of quoted) {
         expect(words).not.toBe("");
         expect(first?.[2]).toContain(words);
       }
