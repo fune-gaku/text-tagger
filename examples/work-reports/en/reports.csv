@@ -1,0 +1,9 @@
+id,place,report
+R01,Warehouse aisle,"While carrying a load on a forklift, I was late to notice a person walking out from behind a shelf, and stopped suddenly. There was no mirror at the corner of the aisle, and I could not see ahead."
+R02,Assembly line,"When fitting parts, I took it for the usual model and forgot to tighten one bolt. The person at the next step noticed."
+R03,Shipping area,"The brake on the hand pallet truck was weak, and on a slightly sloping floor the load began to move. It had been pointed out at the last check, but no one had been assigned to fix it."
+R04,Freezer warehouse,"Frost was left on the floor, and my foot slipped while I was pushing a cart."
+R05,Machining shop,"A new worker had started working alone on the grinder without being taught how to use it. The procedure kept there was for the machine before it was replaced."
+R06,Loading bay at the distribution center,"When the truck started to move, someone was still behind its bed. The rule for signaling before moving differed from person to person."
+R07,Paint shop,"I kept working without noticing that the ventilation fan had stopped, and began to feel sick. There was no sign to warn when it stopped."
+R08,Inspection table on the night shift,"Sleepy after days of overtime, I misread the item number on a label and nearly put it on the wrong box."

@@ -14,14 +14,15 @@ graphs, `runTagging` (one pass from code: each axis, one batch of rows from a st
 out, with a state file beside the output); `prompt` and `check` (one row on one axis, nothing kept);
 and `next` and `submit` (an agent answers one judgment at a time, through the same state file and lock
 as `tag`). The skills in `skills/` (`text-tagger-define` and `text-tagger-tag`) ship in the package.
-`examples/4m/` is a made-up sample that the README runs; it is not in the package.
+`examples/work-reports/` holds a made-up sample in Japanese (`ja/`) and in English (`en/`) that the READMEs run; it is not in
+the package.
 The repository is public; the package is not on npm yet: publishing to npm comes next.
 
 ## Run after a change
 
 - `npm run verify`: format check, lint, type check, Vitest (`test/`), then a build and `node --test`
   (`test-node/`) on the built package, and `npm run test:pack`: the packed package installed into an
-  empty folder with the versions in `package-lock.json`, from npm's cache alone, and run with Node and Deno, and its `text-tagger` command and the 4M sample with Node
+  empty folder with the versions in `package-lock.json`, from npm's cache alone, and run with Node and Deno, and its `text-tagger` command and the two samples with Node
   (Deno 2.9 or later is needed).
 - `npm run embed` after editing `src/graphs/*.yaml`: the main entry carries the graphs as strings
   (`src/graphs/generated.ts`), and verify fails while the two differ. Raise `checkVersion` in

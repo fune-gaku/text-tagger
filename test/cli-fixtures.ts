@@ -84,15 +84,25 @@ export function failure(status: number): Response {
 /** One request the model received: the axis (from the system text) and the row's text. */
 export type Request = { axis: string; text: string; model: string };
 
-/** Replaces fetch. The default reply answers like the made-up model of the one-pass tests. */
-export function stubModel(reply: (request: Request) => Response | Promise<Response> = answer): Request[] {
+/** An axis as stubModel finds it in the system text. */
+export type StubAxis = { id: string; label: string; description: string };
+
+/**
+ * Replaces fetch. The default reply answers like the made-up model of the one-pass tests. A request's
+ * axis is the one of axes (by default the made-up definition's) whose label and description the
+ * system text holds.
+ */
+export function stubModel(
+  reply: (request: Request) => Response | Promise<Response> = answer,
+  axes: readonly StubAxis[] = DEFINITION.axes,
+): Request[] {
   const requests: Request[] = [];
   vi.stubGlobal("fetch", async (_input: unknown, init?: RequestInit) => {
     const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
     const messages = readMessages(body);
     const system = messages.find((message) => message.role === "system")?.content ?? "";
     const user = messages.find((message) => message.role === "user")?.content ?? "";
-    const axis = DEFINITION.axes.find((each) => system.includes(`${each.label}: ${each.description}`))?.id ?? "";
+    const axis = axes.find((each) => system.includes(`${each.label}: ${each.description}`))?.id ?? "";
     const model = typeof body === "object" && body !== null && "model" in body ? String(body.model) : "";
     const request = { axis, text: user.replace(/^Text:\n/, ""), model };
     requests.push(request);
