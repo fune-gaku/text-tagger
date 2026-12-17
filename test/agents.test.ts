@@ -233,7 +233,7 @@ describe("firstFencedBlock", () => {
     expect(result.count - result.matched).toBeGreaterThan(400);
   });
 
-  it("reads an answer of up to MOST_ANSWER_BYTES in time that grows with its length, whatever its shape", () => {
+  it("reads each of four shapes within 5 seconds, at 64 KiB, 256 KiB and MOST_ANSWER_BYTES", () => {
     // Smaller lengths first, so that a scan that grows with the square of the length fails at one of
     // them in seconds, rather than taking minutes at the largest.
     for (const size of [2 ** 16, 2 ** 18, MOST_ANSWER_BYTES]) {
