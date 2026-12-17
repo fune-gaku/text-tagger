@@ -2,7 +2,9 @@
 // definition and settings validate, its reports are 8 rows, and tag runs on a copy of it with fetch
 // replaced (the real openAIAgent and openai SDK send), with method bprime and evidence text: it writes
 // each axis's tags and their quotes; a second run sends nothing. The two samples match each other in
-// their ids, axes, number of choices and settings.
+// their ids, axes, number of choices and settings. Each README's R01 example (its input, and the tags
+// and quotes a real run gave) agrees with its sample. The README's GIF shows the English sample (its
+// reports and the number of choices): after changing the samples, record the GIF again.
 import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,12 +15,12 @@ import { parseCsv } from "../src/cli/csv.ts";
 import { type Definition, type Settings, parseDefinition, parseSettings } from "../src/definition.ts";
 import { type Request, completion, readOutput, readText, runCli, stubModel } from "./cli-fixtures.ts";
 
-type Sample = { lang: string; name: string; columns: [string, string] };
+type Sample = { lang: string; name: string; columns: [string, string]; readme: string };
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "examples", "work-reports");
 const SAMPLES: Sample[] = [
-  { lang: "ja", name: "作業の報告（見本）", columns: ["場所", "内容"] },
-  { lang: "en", name: "Work reports (sample)", columns: ["place", "report"] },
+  { lang: "ja", name: "作業の報告（見本）", columns: ["場所", "内容"], readme: "README.ja.md" },
+  { lang: "en", name: "Work reports (sample)", columns: ["place", "report"], readme: "README.md" },
 ];
 const IDS = ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08"];
 const AXES = ["work", "environment", "system_gap"];
@@ -36,6 +38,19 @@ function definitionOf(sample: Sample): Definition {
   const parsed = parseDefinition(readText(fileOf(sample, "definition.yaml")), "definition.yaml");
   if (!parsed.ok) throw new Error(`the ${sample.lang} sample's definition does not parse`);
   return parsed.value;
+}
+
+/** The trimmed cells of the first row of a Markdown table in text whose first cell passes test. */
+function tableRow(text: string, test: (first: string) => boolean): string[] {
+  for (const line of text.split("\n")) {
+    if (!line.startsWith("|")) continue;
+    const cells = line
+      .split("|")
+      .slice(1, -1)
+      .map((cell) => cell.trim());
+    if (test(cells[0] ?? "")) return cells;
+  }
+  return [];
 }
 
 function settingsOf(sample: Sample): Settings {
@@ -107,6 +122,7 @@ describe.each(SAMPLES)("the $lang work reports sample", (sample) => {
       input: { id: "id", text: sample.columns },
     });
     expect(definitionOf(sample).axes.map((axis) => axis.id)).toEqual(AXES);
+    expect(definitionOf(sample).axes.map((axis) => axis.choices.length)).toEqual([9, 10, 5]);
   });
 
   it("has 8 reports with unique ids and no empty text, in UTF-8 without a byte order mark", () => {
@@ -118,6 +134,22 @@ describe.each(SAMPLES)("the $lang work reports sample", (sample) => {
     for (const row of rows) {
       expect(row).toHaveLength(3);
       expect(row.every((cell) => cell.trim() !== "")).toBe(true);
+    }
+    // The made-up model below finds a report by its text.
+    expect(new Set(rows.map((row) => row[2])).size).toBe(rows.length);
+  });
+
+  it("is the sample the README's R01 example shows, with tags from its choices and quotes from its text", () => {
+    const readme = readText(join(ROOT, "..", "..", sample.readme));
+    const [first] = reports(sample);
+    expect(tableRow(readme, (cell) => cell === "R01")).toEqual(first);
+    for (const axis of definitionOf(sample).axes) {
+      const [, tags = "", quotes = ""] = tableRow(readme, (cell) => cell.includes(`\`${axis.id}\``));
+      const names = tags.split("<br>");
+      for (const name of names) expect(axis.choices.map((choice) => choice.name)).toContain(name);
+      const lines = quotes.split("<br>");
+      expect(lines.map((line) => line.slice(0, line.indexOf(": ")))).toEqual(names);
+      for (const line of lines) expect(first?.[2]).toContain(line.slice(line.indexOf(": ") + 2));
     }
   });
 
