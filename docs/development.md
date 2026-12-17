@@ -59,3 +59,7 @@ node scripts/agent-review.ts run     --repo . --materials <material> --baseline 
 ```
 
 The last line of the review is the verdict (`CODEX VERDICT: LGTM` and so on; for a plan, `CODEX PLAN VERDICT: APPROVE`). After fixing the findings, run it again on the new SHA.
+
+CodeRabbit also reviews pull requests (`.coderabbit.yaml`; in English). Before the merge, decide on each of its comments as on the findings of the other tool's review, and reply with the reason for those not fixed. Its review is not a condition of the merge (the free plan has an hourly limit, so a review may not come), and it does not replace the other tool's review. If a review does not start, write `@coderabbitai review` on the pull request.
+
+CodeRabbit pushes no commits. It changes a pull request's description or title only when the description has `@coderabbitai summary` or the title has `@coderabbitai` in it. It does not answer issue or review comments from people outside the organization (it still reviews their pull requests). Only the `.coderabbit.yaml` on main applies: a change to it in a pull request takes effect when merged.
