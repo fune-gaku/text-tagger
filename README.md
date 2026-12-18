@@ -6,7 +6,7 @@
 
 text-tagger adds tags to texts. List the tags you want to use in a definition file, and an LLM picks the ones that fit each text. You do not need to train a model.
 
-![Eight made-up reports getting tags one at a time for three viewpoints. Each tag is linked by a line to the words it quotes from the text](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
+![Eight made-up reports getting tags one at a time for three viewpoints. The quoted words are underlined in the text and linked by a line to their viewpoint](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
 
 The video shows eight made-up reports set in a factory and a warehouse. Each one gets tags for three viewpoints: Work, Work environment, and Gaps in the system. The tags are from a real run with gpt-6-luna. The screen was made for this video; the tool itself runs from the command line and writes its results to a CSV file.
 
