@@ -58,8 +58,9 @@ export type AxisSummary = { axis: string; key: string } & Counts;
 /**
  * One pass's counts. hasWork: some axis claimed a full batch, so calling again may find more; it is
  * false when the API refused a request, whatever was claimed. refusal: the kind of the first request
- * the API refused in this pass (HTTP 401, 403 or 404), after which nothing more was sent; null if
- * none was. A false hasWork does not mean the work is done: check refusal first.
+ * the API refused in this pass (HTTP 401, 403 or 404, or a 429 for credits or a spend or usage
+ * limit), after which nothing more was sent; null if none was. A false hasWork does not mean the
+ * work is done: check refusal first.
  * The counts are this pass's only: add up every pass of a run, and ask the store about rows that
  * reached maxAttempts in an earlier run (rules.ts isExhausted), to tell whether everything is done.
  */
@@ -102,10 +103,11 @@ const COUNT_KEYS = [
  * store's write. The send agent and its SDK are outside that: the openai SDK, for one, logs the
  * details of requests and answers when OPENAI_LOG=debug.
  *
- * When the send agent throws what the API throws for HTTP 401, 403 or 404 (error-kind.ts refusalOf),
- * the pass sends nothing more: requests on their way are waited for, and the rows still to be sent
- * fail without a request. Neither the refused rows nor those are written (their attempts stay open,
- * and no failure is counted), and the summary names the refusal.
+ * When the send agent throws what the API throws for HTTP 401, 403 or 404, or for a 429 for credits
+ * or a spend or usage limit (error-kind.ts refusalOf), the pass sends nothing more: requests on their
+ * way are waited for, and the rows still to be sent fail without a request. Neither the refused rows
+ * nor those are written (their attempts stay open, and no failure is counted), and the summary names
+ * the refusal.
  *
  * GraphAI logs a failing node's inputs, which hold the text, so this sets GraphAI's logger, for the
  * whole process, to one that writes nothing, and does not set it back (GraphAI cannot say what it

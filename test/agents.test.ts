@@ -756,6 +756,27 @@ describe("refusalOf", () => {
     expect(refusalOf(apiError(kind, status))).toBe(kind);
   });
 
+  it.each([
+    "credit_balance_exhausted",
+    "project_spend_limit_exceeded",
+    "organization_spend_limit_exceeded",
+    "api_key_spend_limit_exceeded",
+    "organization_usage_limit_exceeded",
+    "insufficient_quota",
+  ])("finds a RateLimitError with HTTP 429 and the code %s", (code) => {
+    expect(refusalOf(apiError("RateLimitError", 429, { code }))).toBe("RateLimitError");
+  });
+
+  it("finds a quota 429 without reading its type", () => {
+    const error = apiError("RateLimitError", 429, { code: "credit_balance_exhausted" });
+    Object.defineProperty(error, "type", {
+      get() {
+        throw new Error("no type");
+      },
+    });
+    expect(refusalOf(error)).toBe("RateLimitError");
+  });
+
   const renamed = Object.assign(new Error("refused"), { status: 401 });
   renamed.name = "AuthenticationError";
   const throwing = apiError("AuthenticationError");
@@ -781,6 +802,26 @@ describe("refusalOf", () => {
     ["an object that is not an Error", { name: "AuthenticationError", status: 401 }],
     ["an Error whose name alone was changed", renamed],
     ["another class with status 401", apiError("RateLimitError", 401)],
+    ["a 429 that is a rate limit", apiError("RateLimitError", 429, { code: "rate_limit_exceeded" })],
+    ["a 429 that says slow down", apiError("RateLimitError", 429, { code: "slow_down", type: "rate_limit_error" })],
+    [
+      "a rate limit's code with the quota type",
+      apiError("RateLimitError", 429, { code: "rate_limit_exceeded", type: "insufficient_quota" }),
+    ],
+    ["a 429 with the quota type and no code", apiError("RateLimitError", 429, { type: "insufficient_quota" })],
+    ["a 429 with no code", apiError("RateLimitError", 429)],
+    ["a 429 whose code is not a string", apiError("RateLimitError", 429, { code: 429 })],
+    [
+      "a 429 whose code throws when read",
+      Object.defineProperty(apiError("RateLimitError", 429), "code", {
+        get() {
+          throw new Error("no code");
+        },
+      }),
+    ],
+    ["a quota code with status 401", apiError("RateLimitError", 401, { code: "credit_balance_exhausted" })],
+    ["a quota code on another class", apiError("BadRequestError", 400, { code: "credit_balance_exhausted" })],
+    ["a quota code on another class with 429", apiError("BadRequestError", 429, { code: "credit_balance_exhausted" })],
     ["a status that throws when read", throwing],
     ["a constructor that throws when read", noConstructor],
     ["a string", "AuthenticationError"],
