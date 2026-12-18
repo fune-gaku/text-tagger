@@ -10,21 +10,21 @@ text-tagger adds tags to texts. List the tags you want to use in a definition fi
 
 The video shows eight made-up reports set in a factory and a warehouse. Each one gets tags for three viewpoints: Work, Work environment, and Gaps in the system. The tags are from a real run with gpt-6-luna. The screen was made for this video; the tool itself runs from the command line and writes its results to a CSV file.
 
-The author has been using an LLM to tag safety reports, so that they can be sorted and organized. This tool makes that approach work for other texts and other tags.
+The author has been using an LLM to tag safety reports, so that they can be sorted and organized. With this tool, you can tag other kinds of text with tags you define.
 
 ## When to use it, and when not to
 
-Use it when you have a classification scheme (viewpoints, each with its own choices) and many individual texts to tag, such as reports, inquiries, or free-text survey answers.
+Use it when you have a classification scheme (viewpoints, each with the tags you can pick) and many individual texts to tag, such as reports, inquiries, or free-text survey answers.
 
-All it does is pick from the choices. It does not score or summarize. Each text is sent whole, so it cannot handle a document too long to send in one request.
+All it does is pick from the tags you list. It does not score or summarize. It sends each text to the model whole, without splitting it, so it cannot handle a document too long to send in one request.
 
 ## Try it (the work reports sample)
 
-`examples/work-reports/` holds a sample: 8 made-up reports set in a factory and a warehouse, and a definition with tag choices for three viewpoints (Work, Work environment, and Gaps in the system). It comes in Japanese (`ja/`) and English (`en/`), with the same content.
+`examples/work-reports/` holds a sample: eight made-up reports set in a factory and a warehouse, and a definition file. The definition lists the tags you can pick for each of three viewpoints: Work, Work environment, and Gaps in the system. The sample comes in Japanese (`ja/`) and English (`en/`), with the same content.
 
 You need Node 22.13 or later, npm, git, and an OpenAI API key in the `OPENAI_API_KEY` environment variable.
 
-`tag` sends each row's text (in the sample, the place and report columns) to OpenAI's API. For now, OpenAI is the only API it supports.
+The tagging command (`text-tagger tag`) sends each row's text (in the sample, the place and report columns) to OpenAI's API. For now, OpenAI is the only API it supports.
 
 Tagging one row for one viewpoint is one judgment, and `tag` makes one request per judgment. The sample has 8 rows × 3 viewpoints = 24 judgments. A failed request may be retried automatically, so there can be more requests than that.
 
@@ -44,7 +44,7 @@ It is not published on npm, so you clone it and build it.
 
 - `npm ci --ignore-scripts`: installs what the build needs, at the versions in `package-lock.json`, without running the dependencies' scripts
 - `npm link`: makes the `text-tagger` command available (it puts a link to the clone in npm's global folder). The command runs from the clone, so do not delete or move the clone
-- To update the tool: in the clone, run `git pull`, `npm ci --ignore-scripts` and `npm run build`. No need to run `npm link` again
+- To update the tool: in the clone's folder, run `git pull`, `npm ci --ignore-scripts` and `npm run build`. No need to run `npm link` again
 - To remove the command: `npm unlink -g @fune-gaku/text-tagger` (the clone stays; delete its folder if you no longer need it)
 - Without `npm link`: type `node <clone>/dist/cli/bin.js` instead of `text-tagger`, for both `tag` and `validate` (from the sample's folder, `node ../../../dist/cli/bin.js`)
 - Run these commands in a shell on macOS or Linux, or in WSL on Windows
@@ -59,7 +59,7 @@ One report from the sample (R01 in `reports.csv`):
 | --- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | R01 | Warehouse aisle | While carrying a load on a forklift, I was late to notice a person walking out from behind a shelf, and stopped suddenly. There was no mirror at the corner of the aisle, and I could not see ahead. |
 
-In one run with gpt-6-luna, R01 got these tags and quotes (a fresh run with a different output file may give different ones):
+In one run with gpt-6-luna, R01 got these tags and quotes (running it again from the start may give different ones):
 
 | Viewpoint                         | Tags                                | Quotes (the words each tag is based on)                                                |
 | --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------- |
@@ -67,17 +67,17 @@ In one run with gpt-6-luna, R01 got these tags and quotes (a fresh run with a di
 | Work environment (`environment`)  | Blocked view<br>People and vehicles | Blocked view: walking out from behind a shelf<br>People and vehicles: a person walking |
 | Gaps in the system (`system_gap`) | Signs and signals                   | Signs and signals: There was no mirror at the corner of the aisle                      |
 
-In the sample's result CSV, the tags for Work go in the `work` column, and their quotes in the `work.quotes` column. The other viewpoints work the same way: each column name starts with the viewpoint's id.
+In the sample's result CSV, the tags for Work go in the `work` column, and their quotes in the `work.quotes` column. The other viewpoints work the same way: each column name starts with the viewpoint's id from the definition (such as `work`).
 
-When there are two or more tags, they appear on separate lines within the cell. Each viewpoint also has columns that keep track of its results (such as `work.key`, `work.current` and `work.failure`; see [Usage](docs/usage.md#the-output-csv)). The quotes columns appear only with method B', and not when `evidence` is `none`.
+When there are two or more tags, they appear on separate lines within the cell. Each viewpoint also has columns that keep track of its results (such as `work.key`, `work.current` and `work.failure`). [Usage](docs/usage.md#the-output-csv) explains them. The quotes columns appear only with method B' (explained in "Writing your own definition" below), and not when `evidence` is `none`.
 
 The CSV is UTF-8 with a byte order mark, so it can be opened directly in Excel and other spreadsheet programs.
 
-Next to the result CSV, `tag` also writes `result.state.jsonl` (a record of judgment results and the run's progress) and `result.run.json` (a record of the run). If it stops partway, run the same command again to continue where it left off. [Usage](docs/usage.md#going-on-from-where-a-run-stopped) explains which rows and viewpoints are sent, such as when you re-tag with another model. The run record keeps none of the texts.
+Next to the result CSV, `tag` also writes `result.state.jsonl` (a record of judgment results and the run's progress) and `result.run.json` (a record of the run). Neither keeps any of the texts. If it stops partway, run the same command again to continue where it left off. [Usage](docs/usage.md#going-on-from-where-a-run-stopped) explains which rows and viewpoints a later run sends, such as when you re-tag with another model.
 
 ## Writing your own definition
 
-A definition file lists the viewpoints under `axes`, with the choices for each under `choices`. The model reads each viewpoint's name (`label`) and description, and each choice's name and description, to make its pick.
+A definition file lists the viewpoints under `axes`, and the tags you can pick for each under `choices`. The model reads each viewpoint's name (`label`) and description, and each tag's name and description, to choose the tags that fit.
 
 ```yaml
 format: 1
@@ -107,7 +107,7 @@ input:
 
 There are two ways of picking tags:
 
-- Method A (the default): the model writes its reasons first, then picks. It returns no quotes
+- Method A (the default): the model writes its reasons first, then picks the tags. It returns no quotes
 - Method B' (`method: bprime`): the model quotes the text for each tag it picks, and the tool checks that each quote is in the text
 
 The sample uses method B', with `evidence: text` to put the quoted words in the result CSV. See [Definitions and settings](docs/definition.md) for how to write a definition, the full list of settings, and how the two methods differ.
@@ -127,9 +127,9 @@ For other texts, use `tag`: it sends them to OpenAI's API without giving the mod
 ## Similar tools
 
 - [LangExtract](https://github.com/google/langextract) (Python): extracts structured information from text, guided by instructions and a few examples, and links each extraction to its place in the text
-- [quallmer](https://github.com/quallmer/quallmer) (R): uses an LLM to sort texts and other material into categories from a codebook you define (the categories and their descriptions), and can measure how closely its choices match categories assigned by people
+- [quallmer](https://github.com/quallmer/quallmer) (R): classifies texts and other material with an LLM, using a codebook you define (the categories and their descriptions). It also has functions that measure how closely the results match the categories people assigned
 
-text-tagger is written in TypeScript and only picks from a definition's choices. With method B', it checks that each tag's quote is in the text.
+text-tagger is written in TypeScript and only picks from the tags in a definition. With method B', it checks that each tag's quote is in the text.
 
 ## More
 
