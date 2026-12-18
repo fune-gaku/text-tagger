@@ -16,11 +16,11 @@ The author has been using an LLM to tag safety reports, so that they can be sort
 
 Use it when you have decided on viewpoints and the tags to use for each, and have many individual texts to tag, such as reports, inquiries, or free-text survey answers.
 
-All it does is pick from the tags you list. It does not score or summarize. It sends each text in full to the model, so it cannot handle a document too long for one request.
+It only picks tags from the ones you list. It does not score or summarize. It sends each text in full to the model, so it cannot handle a document too long for one request.
 
 ## Try it (the work reports sample)
 
-`examples/work-reports/` holds a sample: eight made-up reports set in a factory and a warehouse, and a definition file. The definition lists the tags you can pick for each of three viewpoints: Work, Work environment, and Gaps in the system. The sample comes in Japanese (`ja/`) and English (`en/`), with the same content.
+`examples/work-reports/` holds a sample: eight made-up reports set in a factory and a warehouse, a definition file, and a settings file. The definition lists the tags you can pick for each of three viewpoints: Work, Work environment, and Gaps in the system. The sample comes in Japanese (`ja/`) and English (`en/`), with the same content.
 
 You need Node 22.13 or later, npm, git, and an OpenAI API key in the `OPENAI_API_KEY` environment variable.
 
