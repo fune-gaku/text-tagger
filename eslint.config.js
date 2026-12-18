@@ -4,7 +4,7 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 // The package's main entry (src/, except src/cli/) runs in Node and in Deno's Edge runtime, so it
-// reads no files and touches no Node globals: graphs and definitions come in as strings. These rules
+// reads no files and touches no Node globals: definitions come in as strings, graphs are built in. These rules
 // catch the ordinary ways to reach Node from there, not a determined one (`Reflect.get`, a computed
 // name): they keep a slip out, and review keeps the rest.
 const nodeModules = [...new Set([...builtinModules, ...builtinModules.map((name) => `node:${name}`)])];
@@ -44,8 +44,8 @@ export default defineConfig(
     },
   },
   {
-    // Plain JavaScript: test-node/ and test-pack/ run on the built package, before or without a type check.
-    files: ["eslint.config.js", "test-node/**/*.mjs", "test-pack/**/*.mjs"],
+    // Plain JavaScript: test-pack/ runs on the installed package, before or without a type check.
+    files: ["eslint.config.js", "test-pack/**/*.mjs"],
     extends: [tseslint.configs.disableTypeChecked],
   },
 );

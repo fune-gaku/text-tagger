@@ -4,7 +4,15 @@ import { arrayJoinAgent, copyAgent, lookupDictionaryAgent, mapAgent, mergeObject
 import { GraphAI, type AgentFunctionInfoDictionary, type GraphData, type ResultData } from "graphai";
 import { parse } from "yaml";
 import { z } from "zod";
-import { answerCheckAgent, countAgent, graphs, renderAgent, sha256Agent, substringAgent } from "../src/index.ts";
+import { answerCheckAgent } from "../src/agents/answer-check.ts";
+import { countAgent } from "../src/agents/count.ts";
+import { renderAgent } from "../src/agents/render.ts";
+import { sha256Agent } from "../src/agents/sha256.ts";
+import { substringAgent } from "../src/agents/substring.ts";
+import { checkVersion, checkYaml, promptYaml, taggingYaml } from "../src/graphs/generated.ts";
+
+/** The shipped graphs as YAML text, and check's version (prompt puts it in the key). */
+export const graphs = { prompt: promptYaml, check: checkYaml, tagging: taggingYaml, checkVersion };
 
 export const AGENTS: AgentFunctionInfoDictionary = {
   arrayJoinAgent,

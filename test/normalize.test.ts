@@ -2,7 +2,7 @@
 // checkVersion in src/graphs/check.yaml, run npm run embed, and update PINNED below to match.
 import { describe, expect, it } from "vitest";
 import { normalize } from "../src/agents/normalize.ts";
-import { graphs } from "../src/index.ts";
+import { graphs } from "./fixtures.ts";
 
 const EXAMPLES = ["ｶﾞﾄｰ", "ＡＢＣ abc", "a \t\r\n b", "㌔", "x　y"];
 

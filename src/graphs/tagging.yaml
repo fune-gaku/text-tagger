@@ -1,7 +1,7 @@
 # One pass: for each axis of the definition, one batch of rows. It claims the rows from the store,
 # sends each row's text with the axis's prompt, checks the answer and writes the outcome.
 # Inputs, injected by runTagging: definition, settings (checked, with defaults), checkVersion
-# (graphs.checkVersion) and versions (kept with each row's record).
+# (from src/graphs/generated.ts) and versions (kept with each row's record).
 # The text reaches only the rows node, the judge graph (user, send, check) and, through an error's
 # message, write; write keeps none of it. Labels are on leaf nodes only: claim, send (llm), write.
 version: 0.5

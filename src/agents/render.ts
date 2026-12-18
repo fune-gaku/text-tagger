@@ -41,18 +41,7 @@ export const renderAgent: AgentFunctionInfo = {
     required: ["template", "values"],
   },
   output: { type: "string" },
-  samples: [
-    {
-      inputs: { template: "- ${name}: ${description}", values: { name: "Food", description: "What was eaten." } },
-      params: {},
-      result: "- Food: What was eaten.",
-    },
-    {
-      inputs: { template: "Text:\n${text}", values: { text: "costs $& and ${name}" } },
-      params: {},
-      result: "Text:\ncosts $& and ${name}",
-    },
-  ],
+  samples: [],
   description: "Fills ${name} placeholders in one pass; a missing value throws.",
   category: ["text-tagger"],
   author: AUTHOR,

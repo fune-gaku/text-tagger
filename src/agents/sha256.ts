@@ -40,13 +40,7 @@ export const sha256Agent: AgentFunctionInfo = {
     properties: { hash: { type: "string" } },
     required: ["hash"],
   },
-  samples: [
-    {
-      inputs: { parts: ["openAIAgent", "a-model", 1] },
-      params: {},
-      result: { hash: "9e87c51c937f3953159e80cd60a139389502737e7864bb384186f4eaa39d0584" },
-    },
-  ],
+  samples: [],
   description: "The sha256 of a fixed-order list of values; a missing value throws.",
   category: ["text-tagger"],
   author: AUTHOR,

@@ -8,12 +8,12 @@ The entries and what they promise, for using text-tagger from code. The CLI is i
 
 ## Two entries
 
-| Entry                        | What it holds                                                                                                                                                             |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@fune-gaku/text-tagger`     | The main entry: the definition and settings checks, `runTagging`, `checkAnswer`, the store's types and rules, a store in memory, the graphs (as YAML text) and the agents |
-| `@fune-gaku/text-tagger/cli` | The CLI: `main(args, io)` runs one command and returns its exit code; `USAGE` is the usage text                                                                           |
+| Entry                        | What it holds                                                                                                                                                                 |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@fune-gaku/text-tagger`     | The main entry: the definition and settings checks, `runTagging`, `checkAnswer`, the store's types and rules, a store in memory, the JSON Schemas of definitions and settings |
+| `@fune-gaku/text-tagger/cli` | The CLI: `main(args, io)` runs one command and returns its exit code; `USAGE` is the usage text                                                                               |
 
-The main entry reads no files and imports no Node modules. Definitions, settings and graphs come in as strings or data, so it runs in Node (22.13 or later) and in Deno.
+The main entry reads no files and imports no Node modules. Definitions and settings come in as strings or data and the graphs are built in, so it runs in Node (22.13 or later) and in Deno.
 
 ## Running one pass
 
@@ -87,9 +87,9 @@ The rules are exported as functions, so a store of your own can follow them: `ne
 
 This promise covers this package's nodes and GraphAI itself. The sending agent and its SDK are outside it: the openai SDK logs the details of requests and answers when the environment variable `OPENAI_LOG=debug`. `runTagging` does not check for it (the CLI's `tag` does, and stops), so do not set it.
 
-## Graphs and agents
+## JSON Schemas
 
-`graphs` holds the YAML text of the graphs the main entry uses (`prompt` builds what each axis sends; `check` checks one answer; `tagging` runs one pass; `checkVersion` is the checks' version). The agents the graphs use (`answerCheckAgent`, `substringAgent`, `storeClaimAgent`, `storeWriteAgent` and others) are exported too. The JSON Schemas of definitions and settings are `definitionSchema` and `settingsSchema`.
+The JSON Schemas of definitions and settings are `definitionSchema` and `settingsSchema`.
 
 ## Running the CLI from code
 

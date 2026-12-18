@@ -61,32 +61,7 @@ export const countAgent: AgentFunctionInfo = {
     properties: { ok: { type: "boolean" }, violations: { type: "array", items: { type: "object" } } },
     required: ["ok", "violations"],
   },
-  samples: [
-    {
-      inputs: {
-        lists: [
-          [{ kind: "choice", count: 1 }],
-          [
-            { kind: "quote", count: 2 },
-            { kind: "choice", count: 1 },
-          ],
-        ],
-      },
-      params: {},
-      result: {
-        ok: false,
-        violations: [
-          { kind: "choice", count: 2 },
-          { kind: "quote", count: 2 },
-        ],
-      },
-    },
-    {
-      inputs: { lists: [[], []] },
-      params: {},
-      result: { ok: true, violations: [] },
-    },
-  ],
+  samples: [],
   description: "Adds up lists of violations by kind.",
   category: ["text-tagger"],
   author: AUTHOR,
