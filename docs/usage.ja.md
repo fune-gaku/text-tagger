@@ -185,7 +185,7 @@ API が要求を断ったとき（HTTP 401・403・404。openai SDK の `Authent
 
 ## エージェントの経路（`next`・`submit`）
 
-API キーを使わず、エージェント（Claude Code・Codex など）が自分で答えて付ける経路です。手順の正本はスキル `text-tagger-tag`（パッケージの `skills/`）にあります。
+API キーを使わず、エージェント（Claude Code・Codex など）が自分で答えて付ける経路です。手順の正本はスキル `text-tagger-tag`（リポの `skills/`）にあります。
 
 1. `next` が、答える判定を 1 つ JSON で渡します（`"done": false`）。`system` が軸と選択肢と答え方を、`user` が本文を持ちます。軸は定義の順に、行は入力の順に渡します
 2. エージェントは、`answerType` に合う JSON で答え、`submit --attempt <attempt> --answer -` で渡します

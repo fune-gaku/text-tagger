@@ -185,7 +185,7 @@ The tool never removes a lock it did not take. Make sure the run that holds it h
 
 ## The agent's route (`next` and `submit`)
 
-The route for an agent (Claude Code, Codex and others) that answers each judgment itself, with no API key. The skill `text-tagger-tag` (in the package's `skills/`) holds the steps.
+The route for an agent (Claude Code, Codex and others) that answers each judgment itself, with no API key. The skill `text-tagger-tag` (in the repository's `skills/`) holds the steps.
 
 1. `next` hands out one judgment as JSON (`"done": false`). `system` holds the axis, its choices and how to answer; `user` holds the text. Axes come in the definition's order, rows in the input's order
 2. The agent answers with JSON that fits `answerType`, and hands it over with `submit --attempt <attempt> --answer -`

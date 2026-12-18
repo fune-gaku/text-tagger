@@ -6,7 +6,7 @@
 
 ## 必要なもの
 
-- Node 24（`.nvmrc`）。`scripts/` の TypeScript を Node がそのまま動かすため、開発には 24 以上が要ります。配るパッケージは Node 22.13 以上で動きます
+- Node 24（`.nvmrc`）。`scripts/` の TypeScript を Node がそのまま動かすため、開発には 24 以上が要ります。clone からビルドして使うものは Node 22.13 以上で動きます
 - Deno 2.9 以上（`brew install deno`）。`npm run verify` が、入れたパッケージを Deno でも動かします
 - レビューに使う CLI（Codex CLI か Claude Code）
 
@@ -26,7 +26,7 @@ npm install
 npm run verify
 ```
 
-書式・lint・型・Vitest（`test/`）を確かめます。最後の `npm run test:pack` は、パッケージを `npm pack` して空のフォルダに入れ（リポの `package-lock.json` の版で、npm のキャッシュだけを使い（ネットワークは使えなくしてあります）、install のスクリプトは動かしません）、`test-pack/smoke.mjs` の 1 回分を Node と Deno で動かし、`test-pack/cli-smoke.mjs` を Node で動かします（入れた `text-tagger` コマンドの `--version`・`validate`、見出しだけの CSV での `tag`（何も送りません）、1 行の CSV での `next`・`submit`・もう一度の `next`（答えは見本が書きます）、入れたパッケージの `/cli` の入口から読んだ `main` をこのプロセスで `--version` と `validate` で動かすことと、パッケージに 2 つのスキル（`skills/*/SKILL.md`）があること）。キャッシュに lockfile の版の依存が無いと止まるので、先に `npm ci`（か `npm install`）を済ませておきます。使う人が入れるときは範囲の中の別の版が選ばれえますが、この試験が確かめるのは lockfile の版です。lockfile を上げる PR では、その PR で選んだ版をこの試験で確かめます。CI（`.github/workflows/ci.yml`）も同じものを回し、そのあと Node 22.13（`engines` の下限）でも 2 つの smoke を動かします。
+書式・lint・型・Vitest（`test/`）を確かめます。最後の `npm run test:pack` は、パッケージを `npm pack` して空のフォルダに入れ（リポの `package-lock.json` の版で、npm のキャッシュだけを使い（ネットワークは使えなくしてあります）、install のスクリプトは動かしません）、`test-pack/smoke.mjs` の 1 回分を Node と Deno で動かし、`test-pack/cli-smoke.mjs` を Node で動かします（入れた `text-tagger` コマンドの `--version`・`validate`、見出しだけの CSV での `tag`（何も送りません）、1 行の CSV での `next`・`submit`・もう一度の `next`（答えは見本が書きます）、入れたパッケージの `/cli` の入口から読んだ `main` をこのプロセスで `--version` と `validate` で動かすことと、パッケージに 2 つのスキル（`skills/*/SKILL.md`）があること）。キャッシュに lockfile の版の依存が無いと止まるので、先に `npm ci`（か `npm install`）を済ませておきます。詰めたファイルを使う側のプロジェクトで入れるとき（[ライブラリ](library.ja.md)）は範囲の中の別の版が選ばれえますが、この試験が確かめるのは lockfile の版です（README の手順の clone での `npm ci` は、lockfile の版を入れます）。lockfile を上げる PR では、その PR で選んだ版をこの試験で確かめます。CI（`.github/workflows/ci.yml`）も同じものを回し、そのあと Node 22.13（`engines` の下限）でも 2 つの smoke を動かします。
 
 作業の報告の見本（`examples/work-reports/` の `ja/` と `en/`）はパッケージに入れず、README のとおりリポから取って動かします。それぞれの見本の定義・設定・報告がそのまま動くことと、日本語と英語で ID・軸・選択肢の数・設定がそろっていることは、ソースの CLI で動かす試験（`test/example.test.ts`）が確かめます。見本を直したら `npm run verify` で確かめます。
 

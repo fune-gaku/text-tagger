@@ -13,10 +13,10 @@ TypeScript package built on GraphAI, with a CLI and two agent skills: the defini
 (one answer checked as `runTagging` checks the model's); the CLI: `validate`; `tag` (a CSV in, a CSV
 out, with a state file beside the output); `prompt` and `check` (one row on one axis, nothing kept);
 and `next` and `submit` (an agent answers one judgment at a time, through the same state file and lock
-as `tag`). The skills in `skills/` (`text-tagger-define` and `text-tagger-tag`) ship in the package.
+as `tag`). The skills are in `skills/` (`text-tagger-define` and `text-tagger-tag`); people copy them from their clone (README).
 `examples/work-reports/` holds a made-up sample in Japanese (`ja/`) and in English (`en/`) that the READMEs run; it is not in
 the package.
-The repository is public; the package is not on npm yet: publishing to npm comes next.
+The repository is public. The package is not published to npm: people run it from a clone (README.ja.md, "試す").
 
 ## Run after a change
 
@@ -28,7 +28,7 @@ The repository is public; the package is not on npm yet: publishing to npm comes
   (`src/graphs/generated.ts`), and verify fails while the two differ. Raise `checkVersion` in
   `check.yaml` when the answer checks or the quote matching change.
 - Development needs Node 24 (`.nvmrc`): the scripts in `scripts/` are TypeScript run directly by
-  Node. The published package supports Node 22.13 and later (`engines`).
+  Node. What people build from a clone runs on Node 22.13 and later (`engines`).
 - Package manager: npm with package-lock.json. Add packages with `npm install`; don't hand-edit
   versions.
 

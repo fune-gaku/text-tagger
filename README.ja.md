@@ -20,19 +20,23 @@
 
 ## 試す（作業の報告の見本）
 
-まだ npm に出していません。公開までは、このページの `npx` と `npm install -g` は動きません。
-
 `examples/work-reports/` に、工場と倉庫の作りものの報告 8 件と、作業・作業環境・仕組みの不備の 3 つの観点から選ぶ定義があります。日本語（`ja/`）と英語（`en/`）の 2 組で、中身は同じです。
 
-要るもの: Node 22.13 以上と、OpenAI の API キー（環境変数 `OPENAI_API_KEY`）。
+要るもの: Node 22.13 以上・npm・git と、OpenAI の API キー（環境変数 `OPENAI_API_KEY`）。
 
 `tag` は、各行の本文を OpenAI の API に送ります（送り先は今は OpenAI だけです）。判定は「行の数 × 観点の数」で、見本は 24 です。失敗した要求は送り直すので、要求の数はそれより増えることがあります。料金は API キーに掛かります。API キーを使わずに付けるなら、下の「エージェントで付ける」があります（そのときは、本文をエージェントのモデルが読みます）。
 
 ```sh
 git clone https://github.com/fune-gaku/text-tagger.git
-cd text-tagger/examples/work-reports/ja
-npx @fune-gaku/text-tagger tag definition.yaml --settings settings.yaml --input reports.csv --out result.csv
+cd text-tagger
+npm ci --ignore-scripts
+npm run build
+npm link
+cd examples/work-reports/ja
+text-tagger tag definition.yaml --settings settings.yaml --input reports.csv --out result.csv
 ```
+
+npm には出していないので、clone してビルドします。`npm ci` は、ビルドに要る開発用のものも含めて、依存を `package-lock.json` の版で入れます（`--ignore-scripts` で、依存のスクリプトは動かしません）。`npm link` は、npm のグローバルの場所に、clone を指すパッケージのリンクと `text-tagger` のコマンドを置きます（clone は消さずに置いておきます）。新しくするときは、clone で `git pull`・`npm ci --ignore-scripts`・`npm run build` を動かします（`npm link` はやり直さなくて構いません）。消すときは `npm unlink -g @fune-gaku/text-tagger` です。`npm link` をしないなら、`text-tagger` の代わりに `node <clone>/dist/cli/bin.js` で動きます（見本のフォルダからは `node ../../../dist/cli/bin.js`。`validate` も同じです）。コマンドは POSIX のシェル（macOS・Linux・WSL など）向けです。
 
 送る前に、送る判定の数とモデルの名前を示して確かめます（`y` で送ります）。確かめずに送るなら `--yes` を付けます。見本の設定のモデルは `gpt-6-luna` で、`--model <名前>` で別のモデルにできます。
 
@@ -84,20 +88,15 @@ input:
   text: [感想]
 ```
 
-`npx @fune-gaku/text-tagger validate <定義> --settings <設定>` で確かめられます。
+`text-tagger validate <定義> --settings <設定>` で確かめられます。
 
 判定の方法は 2 つあります。既定の方法 A は、理由を書いてから選択肢を選び、引用は返しません。方法 B'（`method: bprime`）は、選んだタグごとに本文からの引用を返し、その引用が本文にあるかを確かめます。見本は B' で動かし、`evidence: text` で引用の文を出力に出しています。書き方の手引き・設定の一覧・方法の違いは [定義と設定](docs/definition.ja.md) にあります。
 
 ## エージェントで付ける（API キーなし）
 
-Claude Code や Codex のようなエージェントが、自分で 1 件ずつ答えて付けることもできます。パッケージに 2 つのスキル（定義を書く `text-tagger-define` と、付ける `text-tagger-tag`）が入っています。
+Claude Code や Codex のようなエージェントが、自分で 1 件ずつ答えて付けることもできます。リポの `skills/` に 2 つのスキル（定義を書く `text-tagger-define` と、付ける `text-tagger-tag`）があります。
 
-```sh
-npm install -g @fune-gaku/text-tagger
-ls "$(npm root -g)/@fune-gaku/text-tagger/skills"
-```
-
-その下の 2 つのフォルダを、`~/.claude/skills/`（Claude Code）か `~/.agents/skills/`（Codex）へ写します。リポを取ってきたなら、その `skills/` からでも写せます。手順は POSIX のシェル（`sh`・`bash`・`zsh`）向けです。
+上の「試す」の手順で `npm link` まで済ませると、スキルが使う `text-tagger` のコマンドが使えます。clone の `skills/` の 2 つのフォルダを、`~/.claude/skills/`（Claude Code）か `~/.agents/skills/`（Codex）へ写します。clone を新しくしたときは、スキルも写し直します。手順は POSIX のシェル（`sh`・`bash`・`zsh`）向けです。
 
 **あなたかあなたの組織が書いた、信頼できる文章だけに使ってください。** エージェントは本文を会話の中で読むので、本文に書かれた指示に従ってしまうおそれがあり、このツールはエージェントの使う道具を縛れません。そうでない文章にエージェントを使うには、道具・ファイル・環境変数・通信を制限した環境で、1 件ずつ新しい文脈で動かす必要があり、このスキルはその形では動きません。そうでない文章には `tag`（API で送り、モデルは道具を持ちません）を使ってください。
 
