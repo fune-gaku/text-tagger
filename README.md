@@ -20,7 +20,7 @@ It only picks tags from the ones you list. It does not score or summarize. It se
 
 ## Try it (the work reports sample)
 
-`examples/work-reports/` holds eight made-up reports set in a factory and a warehouse, a definition file, and a settings file. The definition lists the tags you can pick for each of three viewpoints: Work, Work environment, and Gaps in the system. The sample comes in Japanese (`ja/`) and English (`en/`), with the same content.
+`examples/work-reports/` holds eight made-up reports set in a factory and a warehouse, a definition file, and a settings file. The definition lists the tags to choose from for each of three viewpoints: Work, Work environment, and Gaps in the system. The sample comes in Japanese (`ja/`) and English (`en/`), with the same content.
 
 You need Node 22.13 or later, npm, git, and an OpenAI API key in the `OPENAI_API_KEY` environment variable.
 
@@ -77,7 +77,7 @@ Next to the result CSV, `tag` also writes `result.state.jsonl` (a record of judg
 
 ## Writing your own definition
 
-A definition file lists the viewpoints under `axes`, and the tags you can pick for each under `choices`. The model reads each viewpoint's name (`label`) and description, and each tag's name and description, to choose the tags that fit.
+A definition file lists the viewpoints under `axes`, and the tags to choose from for each under `choices`. The model reads each viewpoint's name (`label`) and description, and each tag's name and description, to choose the tags that fit.
 
 ```yaml
 format: 1
