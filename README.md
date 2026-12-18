@@ -6,9 +6,9 @@
 
 text-tagger adds tags to texts. List the tags you want to use in a definition file, and an LLM picks the ones that fit each text. You do not need to train a model.
 
-![Eight made-up reports getting tags one at a time for three viewpoints. The quoted words are underlined in the text and linked by a line to their viewpoint](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
+![Eight made-up reports tagged one at a time for three viewpoints. The quoted words are underlined in the text and linked by a line to their viewpoint](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
 
-The video shows eight made-up reports set in a factory and a warehouse. Each one gets tags for three viewpoints: Work, Work environment, and Gaps in the system. The tags are from a real run with gpt-6-luna. The screen was made for this video; the tool itself runs from the command line and writes its results to a CSV file.
+The video shows eight made-up reports, set in a factory and a warehouse, being tagged for three viewpoints: Work, Work environment, and Gaps in the system. A viewpoint with no fitting tag shows None. The tags are from a real run with gpt-6-luna. The screen was made for this video; the tool itself runs from the command line and writes its results to a CSV file.
 
 The author has been using an LLM to tag safety reports, so that they can be sorted and organized. With this tool, you can tag other kinds of text with tags you define.
 
@@ -20,7 +20,7 @@ It only picks tags from the ones you list. It does not score or summarize. It se
 
 ## Try it (the work reports sample)
 
-`examples/work-reports/` holds a sample: eight made-up reports set in a factory and a warehouse, a definition file, and a settings file. The definition lists the tags you can pick for each of three viewpoints: Work, Work environment, and Gaps in the system. The sample comes in Japanese (`ja/`) and English (`en/`), with the same content.
+`examples/work-reports/` holds eight made-up reports set in a factory and a warehouse, a definition file, and a settings file. The definition lists the tags you can pick for each of three viewpoints: Work, Work environment, and Gaps in the system. The sample comes in Japanese (`ja/`) and English (`en/`), with the same content.
 
 You need Node 22.13 or later, npm, git, and an OpenAI API key in the `OPENAI_API_KEY` environment variable.
 
@@ -94,7 +94,7 @@ axes:
         description: How the staff dealt with the guests.
 ```
 
-A settings file specifies the model and the CSV columns that hold the id and the text.
+A settings file names the model, the CSV column for the id, and the columns for the text (one or more).
 
 ```yaml
 model: gpt-6-luna
@@ -133,7 +133,7 @@ text-tagger is written in TypeScript and only picks from the tags in a definitio
 
 ## More
 
-- [Usage](docs/usage.md): the commands, input and output, going on from where a run stopped, and tagging with an agent
+- [Usage](docs/usage.md): the commands, input and output, resuming a run, and tagging with an agent
 - [Definitions and settings](docs/definition.md): writing a definition, every setting, and the two methods
 - [The library](docs/library.md): using it from code
 - [Requests and bugs](CONTRIBUTING.md), [reporting a vulnerability](SECURITY.md), [development](docs/development.md)
