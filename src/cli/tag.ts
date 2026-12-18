@@ -137,6 +137,8 @@ const REFUSAL_HINTS: Readonly<Record<Refusal, string>> = {
   AuthenticationError: "check OPENAI_API_KEY",
   PermissionDeniedError: "check that the key's project may use the model in the settings",
   NotFoundError: "check the model name in the settings",
+  RateLimitError:
+    "out of credits or over a spend or usage limit, not a temporary rate limit: add credits, raise the spend limit of the key, its project or its organization, or ask for a higher usage limit for the organization",
 };
 
 function refusalLine(refusal: Refusal): string {

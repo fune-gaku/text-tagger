@@ -24,7 +24,7 @@ It only picks from the choices: it does not score or summarize. Each text is sen
 
 You need Node 22.13 or later, npm and git, and an OpenAI API key (the environment variable `OPENAI_API_KEY`).
 
-`tag` sends each row's text to OpenAI's API (OpenAI is the only one it sends to for now). It makes one judgment for each row on each viewpoint, 24 for the sample; a request that fails is sent again, so there may be more requests than that. The cost goes to the API key. To tag without an API key, see "Tagging with an agent" below (the agent's model then reads the texts).
+`tag` sends each row's text to OpenAI's API (OpenAI is the only one it sends to for now). It makes one judgment for each row on each viewpoint, 24 for the sample; the SDK may send a request that fails again, so there may be more requests than that. The cost goes to the API key. To tag without an API key, see "Tagging with an agent" below (the agent's model then reads the texts).
 
 ```sh
 git clone https://github.com/fune-gaku/text-tagger.git

@@ -892,42 +892,64 @@ describe("a refused request", () => {
     return Object.fromEntries(Object.entries(value));
   }
 
-  it.each([
-    [401, "AuthenticationError", "check OPENAI_API_KEY"],
-    [403, "PermissionDeniedError", "check that the key's project may use the model in the settings"],
-    [404, "NotFoundError", "check the model name in the settings"],
-  ])("stops at the first HTTP %i, counts no failure, and goes on once it is fixed", async (status, kind, hint) => {
-    writeFileSync(
-      path("in.csv"),
-      csvOf([["id", "review"], ...["a", "b", "c", "d", "e"].map((id) => [id, `The cake ${id}.`])]),
-    );
-    const requests = stubModel(() => failure(status));
+  it.each<[number, string, string, string | undefined]>([
+    [401, "AuthenticationError", "check OPENAI_API_KEY", undefined],
+    [403, "PermissionDeniedError", "check that the key's project may use the model in the settings", undefined],
+    [404, "NotFoundError", "check the model name in the settings", undefined],
+    [
+      429,
+      "RateLimitError",
+      "out of credits or over a spend or usage limit, not a temporary rate limit: add credits, raise the spend limit of the key, its project or its organization, or ask for a higher usage limit for the organization",
+      "credit_balance_exhausted",
+    ],
+  ])(
+    "stops at the first HTTP %i, counts no failure, and goes on once it is fixed",
+    async (status, kind, hint, code) => {
+      writeFileSync(
+        path("in.csv"),
+        csvOf([["id", "review"], ...["a", "b", "c", "d", "e"].map((id) => [id, `The cake ${id}.`])]),
+      );
+      const requests = stubModel(() => failure(status, code));
+      const ran = await runCli(tagArgs(path, ...FLAGS));
+      expect(ran.code).toBe(1);
+      expect(ran.stderr).toContain(
+        `the API refused a request (${kind}, HTTP ${String(status)}): ${hint}. Stopped sending; the judgments not made are not counted as failures`,
+      );
+      expect(requests).toHaveLength(1);
+      expect(ran.stdout).toContain(
+        "5 rows × 3 axes: 0 judged, 0 succeeded, 0 failed, 0 stale, 0 unrecorded, 6 refused, 0 claim errors, 0 at the attempt limit",
+      );
+      expect(
+        Object.values(columns(".failure"))
+          .flat()
+          .filter((cell) => cell !== ""),
+      ).toEqual([]);
+      expect(runRecord()).toMatchObject({ refusal: kind, totals: { claimed: 6, refused: 6, failed: 0 } });
+      expect(readEvents(statePath).filter((event) => event.t === "write")).toEqual([]);
+      const fixed = stubModel();
+      const again = await runCli(tagArgs(path, ...FLAGS));
+      expect(again.code).toBe(0);
+      expect(fixed).toHaveLength(15);
+      expect(
+        Object.values(columns(".failure"))
+          .flat()
+          .filter((cell) => cell !== ""),
+      ).toEqual([]);
+      expect(runRecord()).toMatchObject({ refusal: null, totals: { claimed: 15, succeeded: 15, refused: 0 } });
+    },
+  );
+
+  it("goes on through a 429 that is a rate limit, and counts it as a failure", async () => {
+    oneAxis();
+    const requests = stubModel(() => failure(429, "rate_limit_exceeded"));
     const ran = await runCli(tagArgs(path, ...FLAGS));
     expect(ran.code).toBe(1);
-    expect(ran.stderr).toContain(
-      `the API refused a request (${kind}, HTTP ${String(status)}): ${hint}. Stopped sending; the judgments not made are not counted as failures`,
+    expect(requests).toHaveLength(3);
+    expect(ran.stdout).toContain("3 rows × 1 axis: 3 judged, 0 succeeded, 3 failed, 0 stale, 0 unrecorded, 0 refused");
+    expect(Object.values(columns(".failure")).flat()).toEqual(
+      Array.from({ length: 3 }, () => "error RateLimitError (attempts 1 of 3)"),
     );
-    expect(requests).toHaveLength(1);
-    expect(ran.stdout).toContain(
-      "5 rows × 3 axes: 0 judged, 0 succeeded, 0 failed, 0 stale, 0 unrecorded, 6 refused, 0 claim errors, 0 at the attempt limit",
-    );
-    expect(
-      Object.values(columns(".failure"))
-        .flat()
-        .filter((cell) => cell !== ""),
-    ).toEqual([]);
-    expect(runRecord()).toMatchObject({ refusal: kind, totals: { claimed: 6, refused: 6, failed: 0 } });
-    expect(readEvents(statePath).filter((event) => event.t === "write")).toEqual([]);
-    const fixed = stubModel();
-    const again = await runCli(tagArgs(path, ...FLAGS));
-    expect(again.code).toBe(0);
-    expect(fixed).toHaveLength(15);
-    expect(
-      Object.values(columns(".failure"))
-        .flat()
-        .filter((cell) => cell !== ""),
-    ).toEqual([]);
-    expect(runRecord()).toMatchObject({ refusal: null, totals: { claimed: 15, succeeded: 15, refused: 0 } });
+    expect(runRecord()).toMatchObject({ refusal: null, totals: { claimed: 3, failed: 3, refused: 0 } });
   });
 
   it("adds up the passes before the refusal", async () => {

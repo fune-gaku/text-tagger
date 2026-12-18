@@ -35,32 +35,58 @@ export function isErrorKind(name: string): boolean {
 }
 
 /**
- * A request the API refused for a reason that holds for the whole run (the key, its permissions, the
- * model), not for one row: HTTP 401, 403 and 404 as the openai SDK throws them.
+ * A request the API refused for a reason that holds for the whole run, not for one row, as the
+ * openai SDK throws it: HTTP 401, 403 and 404 (the key, its permissions, the model), and the HTTP 429
+ * that says the credits or a spend or usage limit ran out (QUOTA_CODES).
  */
-export type Refusal = "AuthenticationError" | "PermissionDeniedError" | "NotFoundError";
+export type Refusal = "AuthenticationError" | "PermissionDeniedError" | "NotFoundError" | "RateLimitError";
 
 /** The HTTP status of each refusal. */
 export const REFUSAL_STATUS: Readonly<Record<Refusal, number>> = Object.freeze({
   AuthenticationError: 401,
   PermissionDeniedError: 403,
   NotFoundError: 404,
+  RateLimitError: 429,
 });
 
-const REFUSALS: readonly Refusal[] = ["AuthenticationError", "PermissionDeniedError", "NotFoundError"];
+const REFUSALS: readonly Refusal[] = [
+  "AuthenticationError",
+  "PermissionDeniedError",
+  "NotFoundError",
+  "RateLimitError",
+];
+
+/**
+ * The codes of a 429 that sending again cannot get past: OpenAI's billing codes (credits, and the
+ * spend and usage limits), and insufficient_quota, the type those come with. A 429 with another code
+ * or none, such as a rate limit that time clears (rate_limit_exceeded, slow_down), is not a refusal:
+ * it stays a failure of its row. The type is not read: OpenAI's documents tell the cause by the code.
+ */
+const QUOTA_CODES: ReadonlySet<string> = new Set([
+  "credit_balance_exhausted",
+  "project_spend_limit_exceeded",
+  "organization_spend_limit_exceeded",
+  "api_key_spend_limit_exceeded",
+  "organization_usage_limit_exceeded",
+  "insufficient_quota",
+]);
 
 /**
  * The refusal an error is, or null: an Error whose class name and whose status (a number) are one
- * of the pairs in REFUSAL_STATUS. It goes by that shape, not by the SDK's own classes, which the
- * main entry does not import: an agent of the caller's that throws the same shape is taken at its
- * word. The status is compared, never kept. Never throws.
+ * of the pairs in REFUSAL_STATUS, and for a RateLimitError, whose code is one of QUOTA_CODES. It goes
+ * by that shape, not by the SDK's own classes, which the main entry does not import: an agent of the
+ * caller's that throws the same shape is taken at its word. The status and the code are compared,
+ * never kept. Never throws.
  */
 export function refusalOf(error: unknown): Refusal | null {
   try {
     if (!(error instanceof Error)) return null;
     const className: unknown = error.constructor.name;
     const status: unknown = "status" in error ? error.status : undefined;
-    return REFUSALS.find((kind) => kind === className && REFUSAL_STATUS[kind] === status) ?? null;
+    const refusal = REFUSALS.find((kind) => kind === className && REFUSAL_STATUS[kind] === status);
+    if (refusal !== "RateLimitError") return refusal ?? null;
+    const code: unknown = "code" in error ? error.code : undefined;
+    return typeof code === "string" && QUOTA_CODES.has(code) ? refusal : null;
   } catch {
     // A getter or a proxy that throws: nothing can be told about it.
     return null;

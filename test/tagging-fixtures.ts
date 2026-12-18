@@ -141,13 +141,17 @@ function isResult(value: unknown): value is Record<string, unknown> {
 
 /**
  * An error shaped like the openai SDK's for an HTTP status: an Error whose class has the given name
- * and that holds the status (none when status is undefined). The message is the caller's.
+ * and that holds the status (none when status is undefined) and the fields given (the SDK's code and
+ * type, from the answer's body).
  */
-export function apiError(className: string, status?: number, message = "the request was refused"): Error {
+export function apiError(className: string, status?: number, fields: Readonly<Record<string, unknown>> = {}): Error {
   class ApiError extends Error {
     constructor() {
-      super(message);
+      super("the request was refused");
       if (status !== undefined) Object.defineProperty(this, "status", { value: status, enumerable: true });
+      for (const [name, value] of Object.entries(fields)) {
+        Object.defineProperty(this, name, { value, enumerable: true });
+      }
     }
   }
   Object.defineProperty(ApiError, "name", { value: className });

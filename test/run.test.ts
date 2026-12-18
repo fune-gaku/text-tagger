@@ -637,16 +637,17 @@ describe("judging again", () => {
 });
 
 describe("a refused request", () => {
-  const KINDS: [Refusal, number][] = [
-    ["AuthenticationError", 401],
-    ["PermissionDeniedError", 403],
-    ["NotFoundError", 404],
+  const KINDS: [Refusal, number, Record<string, unknown>][] = [
+    ["AuthenticationError", 401, {}],
+    ["PermissionDeniedError", 403, {}],
+    ["NotFoundError", 404, {}],
+    ["RateLimitError", 429, { code: "credit_balance_exhausted" }],
   ];
   const TWO_AXES = { ...DEFINITION, axes: [TOPIC_AXIS, MOOD_AXIS] };
 
-  function refusing(kind: string, status: number): ReturnType<typeof mockSend> {
+  function refusing(kind: string, status: number, fields: Record<string, unknown> = {}): ReturnType<typeof mockSend> {
     return mockSend(() => {
-      throw apiError(kind, status);
+      throw apiError(kind, status, fields);
     });
   }
 
@@ -655,11 +656,11 @@ describe("a refused request", () => {
     expect(succeeded + failed + stale + unrecorded + refused).toBe(claimed);
   }
 
-  it.each(KINDS)("stops at the first %s (HTTP %i) and counts no failure", async (kind, status) => {
+  it.each(KINDS)("stops at the first %s (HTTP %i) and counts no failure", async (kind, status, fields) => {
     const settings = settingsWith({ concurrency: 1, batch: 3 });
     const inner = await memory(RECORDS, settings);
     const store = recording(inner);
-    const send = refusing(kind, status);
+    const send = refusing(kind, status, fields);
     const summary = await pass(send, store, settings, {}, ONE_AXIS);
     expect(send.calls).toHaveLength(1);
     expect(summary).toMatchObject({

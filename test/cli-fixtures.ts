@@ -74,10 +74,15 @@ export function completion(content: string): Response {
   );
 }
 
-export function failure(status: number): Response {
-  return new Response(JSON.stringify({ error: { message: "made-up failure", type: "invalid_request_error" } }), {
+/**
+ * A failed answer with the status, and the code when given. x-should-retry: false keeps the openai SDK
+ * from sending it again (it would retry a 429), so each failure is one request.
+ */
+export function failure(status: number, code?: string): Response {
+  const error = { message: "made-up failure", type: "invalid_request_error", ...(code === undefined ? {} : { code }) };
+  return new Response(JSON.stringify({ error }), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-should-retry": "false" },
   });
 }
 
