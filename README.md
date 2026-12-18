@@ -6,25 +6,29 @@
 
 A tool that tags texts once you write a definition file (a tagger). An LLM picks from the definition's choices. No model training needed.
 
-![Eight made-up reports tagged one at a time by three viewpoints; each tag is linked by a line to the words in the text it rests on](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
+![Eight made-up reports getting tags one at a time for three viewpoints. Each tag is linked by a line to the part of the text it is based on](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
 
-Eight made-up reports from a factory and a warehouse (the English sample) being tagged by three viewpoints: the work, the work environment, and gaps in the system. The answers are those of a run with gpt-6-luna. The screen was made for this video; the tool itself is a command that writes its results to a CSV.
+The video shows eight made-up reports set in a factory and a warehouse. Each one gets tags for three viewpoints: Work, Work environment, and Gaps in the system. The tags are from a real run with gpt-6-luna. The screen was made for this video; the tool itself runs from the command line and writes its results to a CSV file.
 
-The author has had an LLM tag safety reports to sort and organize them. This tool puts that approach into a form you use by writing a definition file.
+The author has been using an LLM to tag safety reports, so that they can be sorted and organized. This tool turns that approach into something you can use just by writing a definition file.
 
-## What it suits, and what it does not
+## When to use it, and when not to
 
-It suits a place that has a classification (viewpoints, each with its choices) and a pile of texts to read through it. It tags texts that come one at a time, such as reports, inquiries or the free-text answers of a survey, with choices from a fixed list.
+Use it when you have a classification scheme (viewpoints, each with its own choices) and many individual texts to tag, such as reports, inquiries, or free-text survey answers.
 
-It only picks from the choices: it does not score or summarize. Each text is sent whole, in one request for each viewpoint, so a document too long for one request is out of its reach.
+All it does is pick from the choices. It does not score or summarize. Each text is sent whole, so it cannot handle a document too long to send in one request.
 
 ## Try it (the work reports sample)
 
-`examples/work-reports/` holds 8 made-up reports from a factory and a warehouse, and a definition that picks from three viewpoints: the work, the work environment, and gaps in the system. It comes in Japanese (`ja/`) and in English (`en/`), with the same content.
+`examples/work-reports/` holds a sample: 8 made-up reports set in a factory and a warehouse, and a definition with tag choices for three viewpoints: Work, Work environment, and Gaps in the system. It comes in Japanese (`ja/`) and English (`en/`), with the same content.
 
-You need Node 22.13 or later, npm and git, and an OpenAI API key (the environment variable `OPENAI_API_KEY`).
+You need Node 22.13 or later, npm, git, and an OpenAI API key in the `OPENAI_API_KEY` environment variable.
 
-`tag` sends each row's text to OpenAI's API (OpenAI is the only one it sends to for now). It makes one judgment for each row on each viewpoint, 24 for the sample; the SDK may send a request that fails again, so there may be more requests than that. The cost goes to the API key. To tag without an API key, see "Tagging with an agent" below (the agent's model then reads the texts).
+`tag` sends each row's text (in the sample, the place and report columns) to OpenAI's API. For now, OpenAI is the only API it supports.
+
+Tagging one row for one viewpoint is one judgment, and `tag` makes one request per judgment. The sample has 8 rows × 3 viewpoints = 24 judgments. A failed request may be retried automatically, so there can be more requests than that.
+
+API usage is charged to the account the API key belongs to. To tag without an API key, see "Tagging with an agent" below (the agent's own model then reads the texts).
 
 ```sh
 git clone https://github.com/fune-gaku/text-tagger.git
@@ -36,33 +40,44 @@ cd examples/work-reports/en
 text-tagger tag definition.yaml --settings settings.yaml --input reports.csv --out result.csv
 ```
 
-It is not on npm, so you clone it and build it. `npm ci` installs the dependencies at the versions in `package-lock.json`, with the development ones the build needs (`--ignore-scripts` runs none of their scripts). `npm link` puts a link to the clone as a package, and the `text-tagger` command, in npm's global folder (keep the clone where it is). To update, run `git pull`, `npm ci --ignore-scripts` and `npm run build` in the clone (no need to link again). To remove it: `npm unlink -g @fune-gaku/text-tagger`. Without `npm link`, run `node <clone>/dist/cli/bin.js` in place of `text-tagger` (from the sample's folder, `node ../../../dist/cli/bin.js`; the same for `validate`). The commands are for a POSIX shell (macOS, Linux, WSL and others).
+It is not published on npm, so you clone it and build it.
 
-Before sending, it shows how many judgments it will send and to which model, and asks (`y` sends). Add `--yes` to send without being asked. The sample's settings name the model `gpt-6-luna`; `--model <name>` picks another.
+- `npm ci --ignore-scripts`: installs what the build needs, at the versions in `package-lock.json`, without running the dependencies' scripts
+- `npm link`: makes the `text-tagger` command available (it puts a link to the clone in npm's global folder). The command runs from the clone, so do not delete or move the clone
+- To update the tool: in the clone, run `git pull`, `npm ci --ignore-scripts` and `npm run build`. No need to run `npm link` again
+- To remove the command: `npm unlink -g @fune-gaku/text-tagger` (the clone stays; delete its folder if you no longer need it)
+- Without `npm link`: type `node <clone>/dist/cli/bin.js` instead of `text-tagger`, for both `tag` and `validate` (from the sample's folder, `node ../../../dist/cli/bin.js`)
+- Run these commands in a shell on macOS or Linux, or in WSL on Windows
+
+Before sending, `tag` shows the maximum number of judgments it may send (24 for the sample) and the model, and asks whether to go ahead. Answer `y` to send. To send without being asked, add `--yes`. The sample's settings use the model `gpt-6-luna`. To use another model, add `--model <name>`.
 
 ## Input and result
 
-One report of the sample (R01 in `reports.csv`):
+One report from the sample (R01 in `reports.csv`):
 
 | id  | place           | report                                                                                                                                                                                               |
 | --- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | R01 | Warehouse aisle | While carrying a load on a forklift, I was late to notice a person walking out from behind a shelf, and stopped suddenly. There was no mirror at the corner of the aisle, and I could not see ahead. |
 
-In `result.csv`, R01 got these tags and quotes on each viewpoint (one run with gpt-6-luna; another run may differ):
+In one run with gpt-6-luna, R01 got these tags and quotes (a fresh run with a different output file may give different ones):
 
-| Viewpoint                         | Tags (the `<axis>` column)          | Quotes (the `<axis>.quotes` column)                                                    |
+| Viewpoint                         | Tags                                | Quotes (the words each tag is based on)                                                |
 | --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------- |
 | Work (`work`)                     | Carrying                            | Carrying: carrying a load on a forklift                                                |
 | Work environment (`environment`)  | Blocked view<br>People and vehicles | Blocked view: walking out from behind a shelf<br>People and vehicles: a person walking |
 | Gaps in the system (`system_gap`) | Signs and signals                   | Signs and signals: There was no mirror at the corner of the aisle                      |
 
-Several tags go on separate lines in the cell. Each viewpoint also has `.key`, `.current` and `.failure` columns ([Usage](docs/usage.md#the-output-csv)). The output is UTF-8 with a byte order mark, and opens in a spreadsheet.
+In the sample's result CSV, the tags for Work go in the `work` column, and their quotes in the `work.quotes` column. The other viewpoints work the same way: each column name starts with the viewpoint's id.
 
-Beside the output come `result.state.jsonl` (the state file) and `result.run.json` (the run record). Run the same command again and it sends only the rows that need judging. Which rows those are (tagging again with another model included) is in [Usage](docs/usage.md#going-on-from-where-a-run-stopped). The run record keeps no text.
+When there are two or more tags, they appear on separate lines within the cell. Each viewpoint also has columns that keep track of its results (such as `work.key`, `work.current` and `work.failure`; see [Usage](docs/usage.md#the-output-csv)). The quotes columns appear with method B' (not with `evidence: none`).
+
+The CSV is UTF-8 with a byte order mark, so it can be opened directly in Excel and other spreadsheet programs.
+
+Next to the result CSV, `tag` also writes `result.state.jsonl` (a record of judgment results and the run's progress) and `result.run.json` (a record of the run). If it stops partway, run the same command again to continue where it left off. [Usage](docs/usage.md#going-on-from-where-a-run-stopped) explains which rows and viewpoints are sent, such as when you re-tag with another model. The run record keeps none of the texts.
 
 ## Writing your own definition
 
-A definition file lists the viewpoints (axes) and their choices. The axis's label and description and the choices' names and descriptions are what the model judges by.
+A definition file lists the viewpoints under `axes`, with the choices for each under `choices`. The model reads each viewpoint's name (`label`) and description, and each choice's name and description, to make its pick.
 
 ```yaml
 format: 1
@@ -79,7 +94,7 @@ axes:
         description: How the staff dealt with the guests.
 ```
 
-A settings file names the model, and the CSV's id column and text columns.
+A settings file specifies the model and the CSV columns that hold the id and the text.
 
 ```yaml
 model: gpt-6-luna
@@ -88,32 +103,41 @@ input:
   text: [review]
 ```
 
-`text-tagger validate <definition> --settings <settings>` checks them.
+`text-tagger validate <definition> --settings <settings>` checks both files for mistakes.
 
-There are two methods. The default, A, writes its reasons and then picks choices, and returns no quotes. B' (`method: bprime`) returns a quote from the text for each tag it picks, and checks that the quote is in the text. The sample runs B', with `evidence: text` to put the quoted words in the output. How to write a definition, every setting and how the methods differ are in [Definitions and settings](docs/definition.md).
+There are two ways of picking tags:
+
+- Method A (the default): the model writes its reasons first, then picks. It returns no quotes
+- Method B' (`method: bprime`): the model quotes the text for each tag it picks, and the tool checks that each quote is in the text
+
+The sample uses method B', with `evidence: text` to put the quoted words in the result CSV. See [Definitions and settings](docs/definition.md) for how to write a definition, the full list of settings, and how the two methods differ.
 
 ## Tagging with an agent (no API key)
 
-An agent such as Claude Code or Codex can tag by answering each judgment itself. The repository's `skills/` holds two skills: `text-tagger-define`, which writes a definition, and `text-tagger-tag`, which tags.
+You can also have an agent such as Claude Code or Codex read the texts one by one and tag them. This repository's `skills/` folder holds two skills for this: `text-tagger-define`, which writes a definition, and `text-tagger-tag`, which tags.
 
-With the steps of "Try it" done through `npm link`, the `text-tagger` command the skills use is there. Copy the two folders in the clone's `skills/` into `~/.claude/skills/` (Claude Code) or `~/.agents/skills/` (Codex). After updating the clone, copy the skills again. The steps are for a POSIX shell (`sh`, `bash`, `zsh`).
+Run the commands in "Try it" up to and including `npm link`. Then copy the two folders in the clone's `skills/` to `~/.claude/skills/` (Claude Code) or `~/.agents/skills/` (Codex). The skills use the `text-tagger` command. After updating the tool, copy the skills again.
 
-**Use it only for texts that you or your organization wrote, and trust.** The agent reads each text in its conversation, so it may follow instructions written in a text, and this tool cannot limit the agent's tools. Using an agent on other texts would need a place with its tools, files, environment variables and network limited, and a new context for each text; the skill does not work that way. For other texts, use `tag`, which sends through the API to a model with no tools.
+**Use agent tagging only on texts that you or your organization wrote and trust.** The agent reads each text in its conversation, so it may follow instructions written in a text. This tool cannot limit the agent's tools.
+
+To handle other texts with an agent, you would need an environment where the agent cannot access tools, files, environment variables or the network, and a new conversation for each text. The tagging skill (`text-tagger-tag`) does not work that way.
+
+For other texts, use `tag`: it sends them to OpenAI's API without giving the model any tools.
 
 ## Similar tools
 
-- [LangExtract](https://github.com/google/langextract) (Python): extracts structured information from texts from instructions and a few examples, and maps each extraction to its place in the text.
-- [quallmer](https://github.com/quallmer/quallmer) (R): codes texts and other material qualitatively with an LLM from a codebook you define, and has functions that measure agreement with people's coding.
+- [LangExtract](https://github.com/google/langextract) (Python): extracts structured information from text, guided by instructions and a few examples, and links each extraction to its place in the text
+- [quallmer](https://github.com/quallmer/quallmer) (R): uses an LLM to sort texts and other material into categories from a codebook you define (the categories and their descriptions), and can measure how closely its choices match categories assigned by people
 
-text-tagger keeps to picking from a definition's choices, and with method B', checks each tag's quote against the text (TypeScript, with a CLI).
+text-tagger only picks from a definition's choices. With method B', it checks that each tag's quote is in the text (TypeScript, with a CLI).
 
 ## More
 
-- [Usage](docs/usage.md): the commands, input and output, going on from where a run stopped, and the agent's route
-- [Definitions and settings](docs/definition.md): writing a definition, every setting, and the methods
+- [Usage](docs/usage.md): the commands, input and output, going on from where a run stopped, and tagging with an agent
+- [Definitions and settings](docs/definition.md): writing a definition, every setting, and the two methods
 - [The library](docs/library.md): using it from code
 - [Requests and bugs](CONTRIBUTING.md), [reporting a vulnerability](SECURITY.md), [development](docs/development.md)
 
 ## License
 
-MIT ([LICENSE](LICENSE)), the sample and the documents included.
+MIT ([LICENSE](LICENSE)). This also covers the sample and the documents.
