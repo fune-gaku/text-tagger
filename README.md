@@ -20,19 +20,23 @@ It only picks from the choices: it does not score or summarize. Each text is sen
 
 ## Try it (the work reports sample)
 
-It is not on npm yet. Until it is, the `npx` and `npm install -g` on this page do not work.
-
 `examples/work-reports/` holds 8 made-up reports from a factory and a warehouse, and a definition that picks from three viewpoints: the work, the work environment, and gaps in the system. It comes in Japanese (`ja/`) and in English (`en/`), with the same content.
 
-You need Node 22.13 or later and an OpenAI API key (the environment variable `OPENAI_API_KEY`).
+You need Node 22.13 or later, npm and git, and an OpenAI API key (the environment variable `OPENAI_API_KEY`).
 
 `tag` sends each row's text to OpenAI's API (OpenAI is the only one it sends to for now). It makes one judgment for each row on each viewpoint, 24 for the sample; a request that fails is sent again, so there may be more requests than that. The cost goes to the API key. To tag without an API key, see "Tagging with an agent" below (the agent's model then reads the texts).
 
 ```sh
 git clone https://github.com/fune-gaku/text-tagger.git
-cd text-tagger/examples/work-reports/en
-npx @fune-gaku/text-tagger tag definition.yaml --settings settings.yaml --input reports.csv --out result.csv
+cd text-tagger
+npm ci --ignore-scripts
+npm run build
+npm link
+cd examples/work-reports/en
+text-tagger tag definition.yaml --settings settings.yaml --input reports.csv --out result.csv
 ```
+
+It is not on npm, so you clone it and build it. `npm ci` installs the dependencies at the versions in `package-lock.json`, with the development ones the build needs (`--ignore-scripts` runs none of their scripts). `npm link` puts a link to the clone as a package, and the `text-tagger` command, in npm's global folder (keep the clone where it is). To update, run `git pull`, `npm ci --ignore-scripts` and `npm run build` in the clone (no need to link again). To remove it: `npm unlink -g @fune-gaku/text-tagger`. Without `npm link`, run `node <clone>/dist/cli/bin.js` in place of `text-tagger` (from the sample's folder, `node ../../../dist/cli/bin.js`; the same for `validate`). The commands are for a POSIX shell (macOS, Linux, WSL and others).
 
 Before sending, it shows how many judgments it will send and to which model, and asks (`y` sends). Add `--yes` to send without being asked. The sample's settings name the model `gpt-6-luna`; `--model <name>` picks another.
 
@@ -84,20 +88,15 @@ input:
   text: [review]
 ```
 
-`npx @fune-gaku/text-tagger validate <definition> --settings <settings>` checks them.
+`text-tagger validate <definition> --settings <settings>` checks them.
 
 There are two methods. The default, A, writes its reasons and then picks choices, and returns no quotes. B' (`method: bprime`) returns a quote from the text for each tag it picks, and checks that the quote is in the text. The sample runs B', with `evidence: text` to put the quoted words in the output. How to write a definition, every setting and how the methods differ are in [Definitions and settings](docs/definition.md).
 
 ## Tagging with an agent (no API key)
 
-An agent such as Claude Code or Codex can tag by answering each judgment itself. The package ships two skills: `text-tagger-define`, which writes a definition, and `text-tagger-tag`, which tags.
+An agent such as Claude Code or Codex can tag by answering each judgment itself. The repository's `skills/` holds two skills: `text-tagger-define`, which writes a definition, and `text-tagger-tag`, which tags.
 
-```sh
-npm install -g @fune-gaku/text-tagger
-ls "$(npm root -g)/@fune-gaku/text-tagger/skills"
-```
-
-Copy the two folders there into `~/.claude/skills/` (Claude Code) or `~/.agents/skills/` (Codex); from a clone of the repository, its `skills/` folder works too. The steps are for a POSIX shell (`sh`, `bash`, `zsh`).
+With the steps of "Try it" done through `npm link`, the `text-tagger` command the skills use is there. Copy the two folders in the clone's `skills/` into `~/.claude/skills/` (Claude Code) or `~/.agents/skills/` (Codex). After updating the clone, copy the skills again. The steps are for a POSIX shell (`sh`, `bash`, `zsh`).
 
 **Use it only for texts that you or your organization wrote, and trust.** The agent reads each text in its conversation, so it may follow instructions written in a text, and this tool cannot limit the agent's tools. Using an agent on other texts would need a place with its tools, files, environment variables and network limited, and a new context for each text; the skill does not work that way. For other texts, use `tag`, which sends through the API to a model with no tools.
 

@@ -15,6 +15,8 @@ The entries and what they promise, for using text-tagger from code. The CLI is i
 
 The main entry reads no files and imports no Node modules. Definitions and settings come in as strings or data and the graphs are built in, so it runs in Node (22.13 or later) and in Deno.
 
+It is not on npm. To use it from code, build it in a clone (the `npm ci --ignore-scripts` and `npm run build` of the README's "Try it"), make a file with `npm pack --ignore-scripts` (`fune-gaku-text-tagger-0.0.0.tgz`), and install that file in the project that uses it with `npm install --ignore-scripts <that file> "@graphai/openai_agent@^2.1.0"` (the examples below also import `openAIAgent`, so install `@graphai/openai_agent` too, in the range the main entry uses).
+
 ## Running one pass
 
 The definition and the settings are the examples in [Definitions and settings](definition.md) (`definitionYaml` and `settingsYaml` hold those files' text).

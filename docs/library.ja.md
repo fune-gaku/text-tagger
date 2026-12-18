@@ -15,6 +15,8 @@
 
 本体はファイルを読まず、Node のモジュールも読み込みません。定義と設定は文字列かデータで受け取り、グラフは中に持っているので、Node（22.13 以上）でも Deno でも動きます。
 
+npm には出していません。コードから使うときは、clone でビルドし（README の「試す」の `npm ci --ignore-scripts` と `npm run build` まで）、`npm pack --ignore-scripts` で作ったファイル（`fune-gaku-text-tagger-0.0.0.tgz`）を、使う側のプロジェクトで `npm install --ignore-scripts <そのファイル> "@graphai/openai_agent@^2.1.0"` で入れます（下の例は `openAIAgent` も読み込むので、`@graphai/openai_agent` も本体と同じ範囲の版で入れます）。
+
 ## 1 回分を動かす
 
 定義と設定は、[定義と設定](definition.ja.md) の例（`definitionYaml`・`settingsYaml` はそれぞれのファイルの中身）とします。
