@@ -8,8 +8,8 @@ here. What the tool does and how to use it is in README.ja.md and docs/ (usage, 
 
 A tagger: given a definition file (axes, each with choices and their descriptions), an LLM picks
 the choices that apply to each text and, with method B', quotes the words in the text behind each pick. It is a
-TypeScript package built on GraphAI, with a CLI and two agent skills: the definition checks, the
-graphs, `runTagging` (one pass from code: each axis, one batch of rows from a store) and `checkAnswer`
+TypeScript package built on GraphAI, with a CLI and two agent skills: the definition checks,
+`runTagging` (one pass from code: each axis, one batch of rows from a store) and `checkAnswer`
 (one answer checked as `runTagging` checks the model's); the CLI: `validate`; `tag` (a CSV in, a CSV
 out, with a state file beside the output); `prompt` and `check` (one row on one axis, nothing kept);
 and `next` and `submit` (an agent answers one judgment at a time, through the same state file and lock
@@ -20,9 +20,9 @@ The repository is public; the package is not on npm yet: publishing to npm comes
 
 ## Run after a change
 
-- `npm run verify`: format check, lint, type check, Vitest (`test/`), then a build and `node --test`
-  (`test-node/`) on the built package, and `npm run test:pack`: the packed package installed into an
-  empty folder with the versions in `package-lock.json`, from npm's cache alone, and run with Node and Deno, and its `text-tagger` command and the two samples with Node
+- `npm run verify`: format check, lint, type check, Vitest (`test/`), and `npm run test:pack`: the
+  packed package installed into an empty folder with the versions in `package-lock.json`, from npm's
+  cache alone, and run with Node and Deno, and its `text-tagger` command and `./cli` entry with Node
   (Deno 2.9 or later is needed).
 - `npm run embed` after editing `src/graphs/*.yaml`: the main entry carries the graphs as strings
   (`src/graphs/generated.ts`), and verify fails while the two differ. Raise `checkVersion` in
@@ -38,8 +38,8 @@ The repository is public; the package is not on npm yet: publishing to npm comes
   and definitions. No real data and **no proper names (customers, people and so on)** in files,
   commits, issues or pull requests.
 - **Never skip the hooks** with `--no-verify`.
-- **The main entry reads no files.** `src/` (except `src/cli/`) takes graphs and definitions as
-  strings and imports no Node modules, so it also runs in Deno (eslint.config.js enforces this).
+- **The main entry reads no files.** `src/` (except `src/cli/`) takes definitions and settings as
+  strings or data, carries the graphs as strings, and imports no Node modules, so it also runs in Deno (eslint.config.js enforces this).
 - **The text stays out of logs, exceptions' messages and the store's records.** `runTagging` sets
   GraphAI's logger to one that writes nothing; an error is kept by its class name from a fixed list
   (`src/agents/error-kind.ts`), never its message (docs/development.md, "The text and logs").
@@ -53,13 +53,14 @@ The repository is public; the package is not on npm yet: publishing to npm comes
 ## How a change lands
 
 1. Write a plan; have it reviewed by a different tool than the one implementing it (Claude Code
-   implements → Codex reviews, and the reverse), with `npm run review` (docs/development.md,
-   "Review"); revise; get the user's approval. Do not implement before approval.
+   implements → Codex reviews, and the reverse); revise; get the user's approval. Do not implement before approval.
 2. Implement on a branch; run `npm run verify`.
 3. Open a pull request; run the cross-review on it until the reviewer's verdict is LGTM on the
    final commit, and CI passes.
-   CodeRabbit also reviews pull requests (`.coderabbit.yaml`). Decide on each of its comments before
-   the merge, as on the cross-review's findings, and reply with the reason for those not fixed. Its
+   CodeRabbit also reviews pull requests (`.coderabbit.yaml`): while the repository has fewer than
+   10 stars, only when `@coderabbitai review` is written on the pull request; from 10 stars, on its
+   own. Write `@coderabbitai review` only on a pull request the user asks for. Decide on each of its
+   comments before the merge, as on the cross-review's findings, and reply with the reason for those not fixed. Its
    review is not a condition of the merge, and it does not replace the cross-review.
 4. The user approves the merge. Merge with a merge commit.
 

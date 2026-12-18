@@ -69,8 +69,6 @@ const substringAgentFunction: AgentFunction<Record<string, never>, Quoted, Recor
   return Promise.resolve(quoteTags(text, spans, data, quotes));
 };
 
-const SAMPLE_TEXT = "review: The ｶﾞﾄｰ was\nsweet.";
-
 export const substringAgent: AgentFunctionInfo = {
   name: "substringAgent",
   agent: substringAgentFunction,
@@ -101,33 +99,7 @@ export const substringAgent: AgentFunctionInfo = {
     },
     required: ["tags", "violations"],
   },
-  samples: [
-    {
-      inputs: {
-        text: SAMPLE_TEXT,
-        spans: [{ start: 8, end: SAMPLE_TEXT.length }],
-        data: { tags: [{ name: "Food", quote: "ガトー was sweet" }] },
-        quotes: true,
-      },
-      params: {},
-      result: { tags: [{ name: "Food", quotes: [{ start: 12, end: SAMPLE_TEXT.length - 1 }] }], violations: [] },
-    },
-    {
-      inputs: {
-        text: SAMPLE_TEXT,
-        spans: [{ start: 8, end: SAMPLE_TEXT.length }],
-        data: { tags: [{ name: "Food", quote: "review" }] },
-        quotes: true,
-      },
-      params: {},
-      result: { tags: [], violations: [{ kind: "quote", count: 1 }] },
-    },
-    {
-      inputs: { text: SAMPLE_TEXT, spans: [], data: null, quotes: true },
-      params: {},
-      result: { tags: [], violations: [] },
-    },
-  ],
+  samples: [],
   description: "Finds each tag's quote inside the value spans of the text and merges tags of the same name.",
   category: ["text-tagger"],
   author: AUTHOR,

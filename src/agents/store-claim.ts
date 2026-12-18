@@ -113,28 +113,7 @@ export const storeClaimAgent: AgentFunctionInfo = {
     },
     required: ["rows", "errors"],
   },
-  samples: [
-    {
-      inputs: { axis: "topic", key: "k1", batch: 20, rejudge: "new", maxAttempts: 3 },
-      params: {},
-      result: {
-        rows: [
-          { id: "r1", attempt: "1", text: "review: Good cake.", spans: [{ start: 8, end: 18 }], fingerprint: "f1" },
-        ],
-        errors: 0,
-      },
-    },
-    {
-      inputs: { axis: "topic", key: "k1", batch: 1, rejudge: "all", maxAttempts: 3 },
-      params: {},
-      result: {
-        rows: [
-          { id: "r1", attempt: "1", text: "review: Good cake.", spans: [{ start: 8, end: 18 }], fingerprint: "f1" },
-        ],
-        errors: 0,
-      },
-    },
-  ],
+  samples: [],
   description: "Claims up to batch rows from the store in config, and checks them; a failing store counts as an error.",
   category: ["text-tagger"],
   author: AUTHOR,

@@ -1,6 +1,7 @@
 // The installed text-tagger command, run with the Node that runs this file: --version, validate,
 // tag on a CSV with a header only, so nothing is sent, and next, submit and next again on a CSV of
-// one row, answered here; and the skills shipped with the package. It is run from the folder the
+// one row, answered here; the ./cli entry, through the exports map, run in this process with --version
+// and validate; and the skills shipped with the package. It is run from the folder the
 // package was installed into, by scripts/test-pack.ts and in CI with the oldest Node the package
 // supports. It writes only in a new folder inside that one, and removes it; the command gets a
 // made-up key.
@@ -8,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
 
 const bin = realpathSync(join("node_modules", ".bin", "text-tagger"));
 if (!readFileSync(bin, "utf8").startsWith("#!/usr/bin/env node\n"))
@@ -36,6 +38,21 @@ try {
   const version = run(["--version"]).trim();
   if (!/^\d+\.\d+\.\d+/.test(version)) throw new Error("cli-smoke: --version printed no version");
   run(["validate", "def.yaml"]);
+  const cli = await import("@fune-gaku/text-tagger/cli");
+  if (typeof cli.USAGE !== "string" || cli.USAGE === "") throw new Error("cli-smoke: ./cli has no USAGE");
+  const inProcess = async (args) => {
+    let out = "";
+    const io = {
+      stdin: Readable.from([]),
+      stdout: { write: (text) => (out += text) },
+      stderr: { write: () => true },
+    };
+    return { code: await cli.main(args, io), out };
+  };
+  const shown = await inProcess(["--version"]);
+  if (shown.code !== 0 || shown.out.trim() !== version) throw new Error("cli-smoke: ./cli printed another version");
+  const checked = await inProcess(["validate", join(work, "def.yaml")]);
+  if (checked.code !== 0) throw new Error("cli-smoke: ./cli did not validate the definition");
   const args = ["tag", "def.yaml", "--input", "empty.csv", "--out", "out.csv", "--model", "a-model"];
   run([...args, "--id", "id", "--text", "review", "--yes"]);
   for (const name of ["out.csv", "out.run.json", "out.state.jsonl"]) {
@@ -61,7 +78,7 @@ try {
   for (const skill of ["text-tagger-define", "text-tagger-tag"]) {
     if (!existsSync(join(root, "skills", skill, "SKILL.md"))) throw new Error(`cli-smoke: the package has no ${skill}`);
   }
-  console.log(`text-tagger ${version}: validate, tag, next and submit ran; the skills are there`);
+  console.log(`text-tagger ${version}: validate, tag, next and submit ran; ./cli ran; the skills are there`);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

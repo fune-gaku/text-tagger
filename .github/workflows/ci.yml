@@ -41,5 +41,3 @@ jobs:
         working-directory: ${{ runner.temp }}/text-tagger-pack
       - run: node cli-smoke.mjs
         working-directory: ${{ runner.temp }}/text-tagger-pack
-      - run: node example-smoke.mjs
-        working-directory: ${{ runner.temp }}/text-tagger-pack

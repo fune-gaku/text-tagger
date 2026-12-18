@@ -8,12 +8,12 @@
 
 ## 2 つの入口
 
-| 入口                         | 中身                                                                                                                           |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `@fune-gaku/text-tagger`     | 本体。定義と設定の確かめ・`runTagging`・`checkAnswer`・保管の口の型と決まり・メモリの保管の口・グラフ（YAML の文字列）と agent |
-| `@fune-gaku/text-tagger/cli` | CLI。`main(args, io)` がコマンドを 1 つ動かして終了コードを返す。`USAGE` は使い方の文                                          |
+| 入口                         | 中身                                                                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `@fune-gaku/text-tagger`     | 本体。定義と設定の確かめ・`runTagging`・`checkAnswer`・保管の口の型と決まり・メモリの保管の口・定義と設定の JSON Schema |
+| `@fune-gaku/text-tagger/cli` | CLI。`main(args, io)` がコマンドを 1 つ動かして終了コードを返す。`USAGE` は使い方の文                                   |
 
-本体はファイルを読まず、Node のモジュールも読み込みません。定義・設定・グラフは文字列かデータで受け取るので、Node（22.13 以上）でも Deno でも動きます。
+本体はファイルを読まず、Node のモジュールも読み込みません。定義と設定は文字列かデータで受け取り、グラフは中に持っているので、Node（22.13 以上）でも Deno でも動きます。
 
 ## 1 回分を動かす
 
@@ -87,9 +87,9 @@ interface Store {
 
 この約束が守るのは、このパッケージのノードと GraphAI 本体までです。送る agent とその SDK は外にあります。openai SDK は環境変数 `OPENAI_LOG=debug` のとき、要求と答えの詳細をログに出します。`runTagging` はこれを確かめないので（CLI の `tag` は確かめて止まります）、呼ぶ側で設定しないでください。
 
-## グラフと agent
+## JSON Schema
 
-`graphs` は、本体が使うグラフの YAML の文字列です（`prompt`: 軸ごとに送る文を作る、`check`: 1 つの答えを確かめる、`tagging`: 1 回分を動かす、`checkVersion`: 確かめ方の版）。グラフの中で使う agent（`answerCheckAgent`・`substringAgent`・`storeClaimAgent`・`storeWriteAgent` など）も出してあります。定義と設定の JSON Schema は `definitionSchema`・`settingsSchema` です。
+定義と設定の JSON Schema は `definitionSchema`・`settingsSchema` です。
 
 ## CLI をコードから動かす
 

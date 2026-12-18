@@ -258,8 +258,6 @@ const storeWriteAgentFunction: AgentFunction<Record<string, never>, Tally, Recor
   config,
 }) => writeRow(config, namedInputs);
 
-const TARGET = { axis: "topic", id: "r1", attempt: "1", key: "k1", fingerprint: "f1", versions: {} };
-
 export const storeWriteAgent: AgentFunctionInfo = {
   name: "storeWriteAgent",
   agent: storeWriteAgentFunction,
@@ -291,47 +289,7 @@ export const storeWriteAgent: AgentFunctionInfo = {
     },
     required: ["claimed", "succeeded", "failed", "stale", "unrecorded", "refused", "inputTokens", "outputTokens"],
   },
-  samples: [
-    {
-      inputs: {
-        ...TARGET,
-        judged: {
-          result: {
-            ok: true,
-            tags: [{ name: "Food", quotes: [{ start: 8, end: 12 }] }],
-            violations: [],
-            inputTokens: 120,
-            outputTokens: 15,
-          },
-        },
-      },
-      params: {},
-      result: {
-        claimed: 1,
-        succeeded: 1,
-        failed: 0,
-        stale: 0,
-        unrecorded: 0,
-        refused: 0,
-        inputTokens: 120,
-        outputTokens: 15,
-      },
-    },
-    {
-      inputs: { ...TARGET, judged: { onError: { message: "the message is not kept", error: {} } } },
-      params: {},
-      result: {
-        claimed: 1,
-        succeeded: 0,
-        failed: 1,
-        stale: 0,
-        unrecorded: 0,
-        refused: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-      },
-    },
-  ],
+  samples: [],
   description: "Writes one row's outcome to the store in config and counts it; never throws.",
   category: ["text-tagger"],
   author: AUTHOR,

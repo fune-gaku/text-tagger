@@ -5,8 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 import { GRAPHS_DIR, readCheckVersion, readGraphs, renderGenerated } from "../scripts/embed-graphs.ts";
 import { isRecord } from "../src/agents/guards.ts";
-import { graphs } from "../src/index.ts";
-import { PROMPT_INPUTS, TOPIC_AXIS, graphData, runCheck, runPrompt, type PromptResult } from "./fixtures.ts";
+import { PROMPT_INPUTS, TOPIC_AXIS, graphData, graphs, runCheck, runPrompt, type PromptResult } from "./fixtures.ts";
 
 async function promptFor(method: "bprime" | "a", overrides: Record<string, ResultData> = {}): Promise<PromptResult> {
   return runPrompt({ ...PROMPT_INPUTS, method, ...overrides });

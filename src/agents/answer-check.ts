@@ -78,14 +78,6 @@ const answerCheckAgentFunction: AgentFunction<Record<string, never>, AnswerCheck
   return Promise.resolve(checkAnswerSchema(text, schema));
 };
 
-const SAMPLE_SCHEMA = {
-  type: "object",
-  properties: { tags: { type: "array", items: { $ref: "#/$defs/choice" } } },
-  required: ["tags"],
-  additionalProperties: false,
-  $defs: { choice: { type: "string", enum: ["Food", "Service"] } },
-};
-
 export const answerCheckAgent: AgentFunctionInfo = {
   name: "answerCheckAgent",
   agent: answerCheckAgentFunction,
@@ -106,28 +98,7 @@ export const answerCheckAgent: AgentFunctionInfo = {
     },
     required: ["data", "violations"],
   },
-  samples: [
-    {
-      inputs: { text: '{"tags":["Food"]}', schema: SAMPLE_SCHEMA },
-      params: {},
-      result: { data: { tags: ["Food"] }, violations: [] },
-    },
-    {
-      inputs: { text: 'Here it is:\n```json\n{"tags": ["Price"]}\n```', schema: SAMPLE_SCHEMA },
-      params: {},
-      result: { data: null, violations: [{ kind: "choice", count: 1 }] },
-    },
-    {
-      inputs: { text: "not json", schema: SAMPLE_SCHEMA },
-      params: {},
-      result: { data: null, violations: [{ kind: "parse", count: 1 }] },
-    },
-    {
-      inputs: { text: null, schema: SAMPLE_SCHEMA },
-      params: {},
-      result: { data: null, violations: [{ kind: "parse", count: 1 }] },
-    },
-  ],
+  samples: [],
   description: "Reads an answer and checks it against its JSON Schema; defects come back as violations.",
   category: ["text-tagger"],
   author: AUTHOR,

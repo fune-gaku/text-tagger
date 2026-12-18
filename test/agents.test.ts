@@ -1,26 +1,17 @@
 import { createHash } from "node:crypto";
 import { defaultTestContext, type AgentFunctionInfo } from "graphai";
 import { describe, expect, it } from "vitest";
-import { checkAnswerSchema, firstFencedBlock, readAnswer } from "../src/agents/answer-check.ts";
+import { answerCheckAgent, checkAnswerSchema, firstFencedBlock, readAnswer } from "../src/agents/answer-check.ts";
 import { MOST_ANSWER_BYTES } from "../src/cli/answer.ts";
 import { isRecord } from "../src/agents/guards.ts";
-import { countViolations } from "../src/agents/count.ts";
-import { render } from "../src/agents/render.ts";
-import { sha256OfParts } from "../src/agents/sha256.ts";
-import { quoteTags } from "../src/agents/substring.ts";
+import { countAgent, countViolations } from "../src/agents/count.ts";
+import { render, renderAgent } from "../src/agents/render.ts";
+import { sha256Agent, sha256OfParts } from "../src/agents/sha256.ts";
+import { quoteTags, substringAgent } from "../src/agents/substring.ts";
 import { RefusedError, refusalOf } from "../src/agents/error-kind.ts";
-import { outcomeOf, writeRow } from "../src/agents/store-write.ts";
-import {
-  answerCheckAgent,
-  countAgent,
-  renderAgent,
-  sha256Agent,
-  storeClaimAgent,
-  storeWriteAgent,
-  substringAgent,
-  type Outcome,
-  type WriteTarget,
-} from "../src/index.ts";
+import { outcomeOf, storeWriteAgent, writeRow } from "../src/agents/store-write.ts";
+import { storeClaimAgent } from "../src/agents/store-claim.ts";
+import type { Outcome, WriteTarget } from "../src/index.ts";
 import { apiError } from "./tagging-fixtures.ts";
 
 function call(info: AgentFunctionInfo, namedInputs: Record<string, unknown>): Promise<unknown> {
@@ -751,9 +742,8 @@ describe("storeWriteAgent", () => {
     }
   });
 
-  it("is registered under its name with samples", () => {
+  it("is registered under its name", () => {
     expect(storeWriteAgent.name).toBe("storeWriteAgent");
-    expect(storeWriteAgent.samples.length).toBeGreaterThan(0);
   });
 });
 
