@@ -2,7 +2,7 @@
 # (a JSON Schema for structured output) and the key that stands for all of it.
 # Every text that reaches the model is in spec's params, one entry per method.
 # Inputs, injected by the caller: axis (one axis of a definition), method, agent, model,
-# checkVersion (graphs.checkVersion, read from check.yaml).
+# checkVersion (read from check.yaml into src/graphs/generated.ts).
 version: 0.5
 nodes:
   axis: {}
