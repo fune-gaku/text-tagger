@@ -6,7 +6,7 @@
 
 text-tagger adds tags to texts. List the tags you want to use in a definition file, and an LLM picks the ones that fit each text. You do not need to train a model.
 
-![Eight made-up reports getting tags one at a time for three viewpoints. Each tag is linked by a line to the part of the text it is based on](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
+![Eight made-up reports getting tags one at a time for three viewpoints. Each tag is linked by a line to the words it quotes from the text](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
 
 The video shows eight made-up reports set in a factory and a warehouse. Each one gets tags for three viewpoints: Work, Work environment, and Gaps in the system. The tags are from a real run with gpt-6-luna. The screen was made for this video; the tool itself runs from the command line and writes its results to a CSV file.
 
@@ -73,7 +73,7 @@ When there are two or more tags, they appear on separate lines within the cell. 
 
 The CSV is UTF-8 with a byte order mark, so it can be opened directly in Excel and other spreadsheet programs.
 
-Next to the result CSV, `tag` also writes `result.state.jsonl` (a record of judgment results and the run's progress) and `result.run.json` (a record of the run). Neither keeps any of the texts. If it stops partway, you can usually run the same command again to continue where it left off. If it cannot continue, it says why and what to do. [Usage](docs/usage.md#going-on-from-where-a-run-stopped) explains which rows and viewpoints a later run sends, including when you re-tag with another model.
+Next to the result CSV, `tag` also writes `result.state.jsonl` (a record of judgment results and the run's progress) and `result.run.json` (a record of the run). Neither keeps any of the texts. If it stops partway, you can usually run the same command again to continue where it left off. If it cannot continue, it says why. [Usage](docs/usage.md#going-on-from-where-a-run-stopped) explains which rows and viewpoints a later run sends, including when you re-tag with another model.
 
 ## Writing your own definition
 
