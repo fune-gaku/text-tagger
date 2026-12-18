@@ -16,7 +16,7 @@ The author has been using an LLM to tag safety reports, so that they can be sort
 
 Use it when you have a classification scheme (viewpoints, each with the tags you can pick) and many individual texts to tag, such as reports, inquiries, or free-text survey answers.
 
-All it does is pick from the tags you list. It does not score or summarize. It sends each text to the model whole, without splitting it, so it cannot handle a document too long to send in one request.
+All it does is pick from the tags you list. It does not score or summarize. It sends each text in full to the model, so it cannot handle a document too long for one request.
 
 ## Try it (the work reports sample)
 
@@ -73,7 +73,7 @@ When there are two or more tags, they appear on separate lines within the cell. 
 
 The CSV is UTF-8 with a byte order mark, so it can be opened directly in Excel and other spreadsheet programs.
 
-Next to the result CSV, `tag` also writes `result.state.jsonl` (a record of judgment results and the run's progress) and `result.run.json` (a record of the run). Neither keeps any of the texts. If it stops partway, run the same command again to continue where it left off. [Usage](docs/usage.md#going-on-from-where-a-run-stopped) explains which rows and viewpoints a later run sends, such as when you re-tag with another model.
+Next to the result CSV, `tag` also writes `result.state.jsonl` (a record of judgment results and the run's progress) and `result.run.json` (a record of the run). Neither keeps any of the texts. If it stops partway, run the same command again to continue where it left off. [Usage](docs/usage.md#going-on-from-where-a-run-stopped) explains which rows and viewpoints a later run sends, including when you re-tag with another model.
 
 ## Writing your own definition
 
@@ -127,7 +127,7 @@ For other texts, use `tag`: it sends them to OpenAI's API without giving the mod
 ## Similar tools
 
 - [LangExtract](https://github.com/google/langextract) (Python): extracts structured information from text, guided by instructions and a few examples, and links each extraction to its place in the text
-- [quallmer](https://github.com/quallmer/quallmer) (R): classifies texts and other material with an LLM, using a codebook you define (the categories and their descriptions). It also has functions that measure how closely the results match the categories people assigned
+- [quallmer](https://github.com/quallmer/quallmer) (R): classifies texts and other material with an LLM, using a codebook you define (the categories and their descriptions). It also has functions for measuring agreement with classifications made by people
 
 text-tagger is written in TypeScript and only picks from the tags in a definition. With method B', it checks that each tag's quote is in the text.
 
