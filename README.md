@@ -61,7 +61,7 @@ One report from the sample (R01 in `reports.csv`):
 
 In one run with gpt-6-luna, R01 got these tags and quotes (running it again from the start may give different ones):
 
-| Viewpoint                         | Tags                                | Quotes (the words each tag is based on)                                                |
+| Viewpoint                         | Tags                                | Quotes (words taken from the text)                                                     |
 | --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------- |
 | Work (`work`)                     | Carrying                            | Carrying: carrying a load on a forklift                                                |
 | Work environment (`environment`)  | Blocked view<br>People and vehicles | Blocked view: walking out from behind a shelf<br>People and vehicles: a person walking |
@@ -73,7 +73,7 @@ When there are two or more tags, they appear on separate lines within the cell. 
 
 The CSV is UTF-8 with a byte order mark, so it can be opened directly in Excel and other spreadsheet programs.
 
-Next to the result CSV, `tag` also writes `result.state.jsonl` (a record of judgment results and the run's progress) and `result.run.json` (a record of the run). Neither keeps any of the texts. If it stops partway, run the same command again to continue where it left off. [Usage](docs/usage.md#going-on-from-where-a-run-stopped) explains which rows and viewpoints a later run sends, including when you re-tag with another model.
+Next to the result CSV, `tag` also writes `result.state.jsonl` (a record of judgment results and the run's progress) and `result.run.json` (a record of the run). Neither keeps any of the texts. If it stops partway, you can usually run the same command again to continue where it left off. If it cannot continue, it says why and what to do. [Usage](docs/usage.md#going-on-from-where-a-run-stopped) explains which rows and viewpoints a later run sends, including when you re-tag with another model.
 
 ## Writing your own definition
 
