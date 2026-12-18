@@ -4,7 +4,7 @@
 
 **English** · [日本語](README.ja.md)
 
-A tool that tags texts once you write a definition file (a tagger). An LLM picks from the definition's choices. No model training needed.
+text-tagger tags texts with choices you define. List the choices in a definition file, and an LLM picks from them. You do not need to train a model.
 
 ![Eight made-up reports getting tags one at a time for three viewpoints. Each tag is linked by a line to the part of the text it is based on](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.gif)
 
@@ -20,7 +20,7 @@ All it does is pick from the choices. It does not score or summarize. Each text 
 
 ## Try it (the work reports sample)
 
-`examples/work-reports/` holds a sample: 8 made-up reports set in a factory and a warehouse, and a definition with tag choices for three viewpoints: Work, Work environment, and Gaps in the system. It comes in Japanese (`ja/`) and English (`en/`), with the same content.
+`examples/work-reports/` holds a sample: 8 made-up reports set in a factory and a warehouse, and a definition with tag choices for three viewpoints (Work, Work environment, and Gaps in the system). It comes in Japanese (`ja/`) and English (`en/`), with the same content.
 
 You need Node 22.13 or later, npm, git, and an OpenAI API key in the `OPENAI_API_KEY` environment variable.
 
@@ -69,7 +69,7 @@ In one run with gpt-6-luna, R01 got these tags and quotes (a fresh run with a di
 
 In the sample's result CSV, the tags for Work go in the `work` column, and their quotes in the `work.quotes` column. The other viewpoints work the same way: each column name starts with the viewpoint's id.
 
-When there are two or more tags, they appear on separate lines within the cell. Each viewpoint also has columns that keep track of its results (such as `work.key`, `work.current` and `work.failure`; see [Usage](docs/usage.md#the-output-csv)). The quotes columns appear with method B' (not with `evidence: none`).
+When there are two or more tags, they appear on separate lines within the cell. Each viewpoint also has columns that keep track of its results (such as `work.key`, `work.current` and `work.failure`; see [Usage](docs/usage.md#the-output-csv)). The quotes columns appear only with method B', and not when `evidence` is `none`.
 
 The CSV is UTF-8 with a byte order mark, so it can be opened directly in Excel and other spreadsheet programs.
 
@@ -129,7 +129,7 @@ For other texts, use `tag`: it sends them to OpenAI's API without giving the mod
 - [LangExtract](https://github.com/google/langextract) (Python): extracts structured information from text, guided by instructions and a few examples, and links each extraction to its place in the text
 - [quallmer](https://github.com/quallmer/quallmer) (R): uses an LLM to sort texts and other material into categories from a codebook you define (the categories and their descriptions), and can measure how closely its choices match categories assigned by people
 
-text-tagger only picks from a definition's choices. With method B', it checks that each tag's quote is in the text (TypeScript, with a CLI).
+text-tagger is written in TypeScript and only picks from a definition's choices. With method B', it checks that each tag's quote is in the text.
 
 ## More
 

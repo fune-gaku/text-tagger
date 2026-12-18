@@ -4,7 +4,7 @@
 
 [English](README.md) · **日本語**
 
-定義ファイルを書くだけで、文章にタグを付けるツール（tagger）。LLM が定義の選択肢から選ぶ。モデルの学習は要らない。
+文章に、自分で決めた選択肢からタグを付けるツールです。選択肢を定義ファイルに書いておくと、LLM がその中から選びます。モデルを学習させる必要はありません。
 
 ![架空の報告 8 件に、3 つの観点でタグが 1 件ずつ付いていく様子。タグごとに、根拠になった本文の箇所に線が引かれる](https://raw.githubusercontent.com/fune-gaku/text-tagger/main/docs/demo.ja.gif)
 
@@ -129,7 +129,7 @@ Claude Code や Codex のようなエージェントに、文章を 1 件ずつ�
 - [LangExtract](https://github.com/google/langextract)（Python）: 指示といくつかの例をもとに、文章から決まった形の情報を抜き出し、抜き出したものを本文の位置と結び付けます
 - [quallmer](https://github.com/quallmer/quallmer)（R）: 自分で決めた分類とその説明（コードブック）を使い、LLM で文章などを分類します。人が付けた分類との一致を測る関数もあります
 
-text-tagger は、定義の選択肢から選ぶことだけに絞っています。方法 B' では、タグごとの引用が本文にあるかを確かめます（TypeScript 製・CLI）。
+text-tagger は TypeScript 製で、定義の選択肢から選ぶことだけに絞っています。方法 B' では、タグごとの引用が本文にあるかを確かめます。
 
 ## さらに
 
