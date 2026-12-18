@@ -14,7 +14,7 @@ The author has been using an LLM to tag safety reports, so that they can be sort
 
 ## When to use it, and when not to
 
-Use it when you have a classification scheme (viewpoints, each with the tags you can pick) and many individual texts to tag, such as reports, inquiries, or free-text survey answers.
+Use it when you have decided on viewpoints and the tags to use for each, and have many individual texts to tag, such as reports, inquiries, or free-text survey answers.
 
 All it does is pick from the tags you list. It does not score or summarize. It sends each text in full to the model, so it cannot handle a document too long for one request.
 
